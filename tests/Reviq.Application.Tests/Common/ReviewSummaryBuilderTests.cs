@@ -75,4 +75,21 @@ public class ReviewSummaryBuilderTests
 
         Assert.Contains("warnings require attention", summary.GeneralFeedback);
     }
+
+    [Fact]
+    public void Build_AllFilesFailed_DoesNotPraiseTheCode()
+    {
+        var summary = ReviewSummaryBuilder.Build([AIResponseParser.BuildFallback("a.cs", "C#", "boom")]);
+
+        Assert.Equal("The review could not be completed.", summary.GeneralFeedback);
+    }
+
+    [Fact]
+    public void Build_SomeFilesFailed_ReportsHowMany()
+    {
+        var summary = ReviewSummaryBuilder.Build(
+            [AIResponseParser.BuildFallback("a.cs", "C#", "boom"), new FileReview("b.cs", "C#", 100, [])]);
+
+        Assert.StartsWith("1 of 2 files could not be reviewed.", summary.GeneralFeedback);
+    }
 }

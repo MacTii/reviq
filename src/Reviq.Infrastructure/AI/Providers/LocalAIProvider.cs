@@ -8,12 +8,14 @@ using Reviq.Infrastructure.Configuration;
 
 namespace Reviq.Infrastructure.AI.Providers;
 
-public class LocalAIProvider : BaseAIProvider
+public sealed class LocalAIProvider : BaseAIProvider, IDisposable
 {
     private readonly ILogger<LocalAIProvider> _logger;
     private readonly string _modelsDir;
 
-    // Załadowany model trzymamy w pamięci między requestami
+    // Disposing the native weights during inference crashes the process, so loading,
+    // inference and unloading must never overlap.
+    private readonly SemaphoreSlim _modelLock = new(1, 1);
     private LLamaWeights? _weights;
     private ModelParams? _loadedParams;
     private string? _loadedModelPath;
@@ -26,20 +28,8 @@ public class LocalAIProvider : BaseAIProvider
         _modelsDir = options.Value.ModelsDir;
     }
 
-    internal override void SetModel(string model)
-    {
-        // model to nazwa pliku .gguf lub pełna ścieżka
-        CurrentModel = model;
-        // Zwolnij stary model jeśli zmieniony
-        if (_loadedModelPath != ResolveModelPath(model))
-            UnloadModel();
-    }
-
-    public override Task<bool> IsAvailableAsync()
-    {
-        // Zawsze dostępny — user może pobrać modele przez modal
-        return Task.FromResult(true);
-    }
+    // Available even with no models installed: the user can download one from the UI.
+    public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
 
     public override Task<List<string>> GetAvailableModelsAsync()
     {
@@ -64,28 +54,43 @@ public class LocalAIProvider : BaseAIProvider
         if (string.IsNullOrEmpty(modelPath) || !File.Exists(modelPath))
             throw new FileNotFoundException($"Model not found: {CurrentModel}");
 
-        // Załaduj model jeśli nie załadowany lub zmieniony
-        if (_weights is null || _loadedModelPath != modelPath)
-        {
-            UnloadModel();
-            _logger.LogInformation("[LocalAI] Loading model: {Path}", modelPath);
-
-            _loadedParams = new ModelParams(modelPath)
-            {
-                ContextSize = 8192,
-                GpuLayerCount = 99,       // offload wszystko na GPU jeśli możliwe
-                Threads = Math.Max(1, Environment.ProcessorCount - 2),
-            };
-
-            _weights = LLamaWeights.LoadFromFile(_loadedParams);
-            _loadedModelPath = modelPath;
-
-            _logger.LogInformation("[LocalAI] Model loaded successfully");
-        }
-
         var prompt = BuildPrompt(code, language, filePath, categories);
 
-        var executor = new StatelessExecutor(_weights, _loadedParams!);
+        await _modelLock.WaitAsync();
+        try
+        {
+            if (_weights is null || _loadedModelPath != modelPath)
+                LoadModel(modelPath);
+
+            return await InferAsync(prompt);
+        }
+        finally
+        {
+            _modelLock.Release();
+        }
+    }
+
+    private void LoadModel(string modelPath)
+    {
+        UnloadModel();
+        _logger.LogInformation("[LocalAI] Loading model: {Path}", modelPath);
+
+        _loadedParams = new ModelParams(modelPath)
+        {
+            ContextSize = 8192,
+            GpuLayerCount = 99, // more layers than any supported model has = full GPU offload
+            Threads = Math.Max(1, Environment.ProcessorCount - 2),
+        };
+
+        _weights = LLamaWeights.LoadFromFile(_loadedParams);
+        _loadedModelPath = modelPath;
+
+        _logger.LogInformation("[LocalAI] Model loaded successfully");
+    }
+
+    private async Task<string> InferAsync(string prompt)
+    {
+        var executor = new StatelessExecutor(_weights!, _loadedParams!);
 
         var inferenceParams = new InferenceParams
         {
@@ -111,10 +116,8 @@ public class LocalAIProvider : BaseAIProvider
     private string? ResolveModelPath(string model)
     {
         if (string.IsNullOrEmpty(model)) return null;
-        // Jeśli pełna ścieżka — użyj bezpośrednio
         if (Path.IsPathRooted(model) || model.Contains(Path.DirectorySeparatorChar))
             return model;
-        // Inaczej szukaj w katalogu modeli
         return Path.Combine(_modelsDir, model);
     }
 
@@ -126,5 +129,9 @@ public class LocalAIProvider : BaseAIProvider
         _loadedParams = null;
     }
 
-    public void Dispose() => UnloadModel();
+    public void Dispose()
+    {
+        UnloadModel();
+        _modelLock.Dispose();
+    }
 }

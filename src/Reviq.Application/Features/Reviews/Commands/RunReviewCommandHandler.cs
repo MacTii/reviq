@@ -1,3 +1,4 @@
+using FluentValidation;
 using Mediator;
 using Microsoft.Extensions.Logging;
 using Reviq.Application.Common;
@@ -21,10 +22,13 @@ public sealed class RunReviewCommandHandler(
         var info = await gitProvider.GetRepoInfoAsync(req.RepoPath, req.DiffScope, req.CommitHash);
 
         if (!info.IsValid)
-            throw new InvalidOperationException(info.Error ?? "Invalid repository.");
+            throw new ValidationException(info.Error ?? "Invalid repository.");
 
         var filesToReview = req.Files?.Count > 0 ? req.Files : info.ChangedFiles.ToList();
         var contents = await gitProvider.GetFileContentsAsync(req.RepoPath, filesToReview);
+        if (contents.Count == 0)
+            throw new ValidationException("No files to review in the selected scope.");
+
         var categories = req.Categories ?? new List<string>();
         var fileReviews = await ReviewFilesAsync(contents, categories, ct);
         var summary = ReviewSummaryBuilder.Build(fileReviews);

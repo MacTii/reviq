@@ -27,7 +27,7 @@ public static class WebhookCommentBuilder
         }
 
         sb.AppendLine("---");
-        sb.AppendLine("*Powered by [Reviq](https://github.com) + Local AI*");
+        sb.AppendLine("*Powered by [Reviq](https://github.com/MacTii/reviq)*");
         return sb.ToString();
     }
 

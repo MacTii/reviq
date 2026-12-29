@@ -1,12 +1,9 @@
-// ── Results & Filters ───────────────────────────────────────────────────────
 import { t } from './i18n.js';
-import { escapeHtml, sevLabel, stripCodeFences } from './utils.js';
+import { escapeHtml, jsArg, scoreColor, sevLabel, stripCodeFences } from './utils.js';
 
-// ── Render results ────────────────────────────────────────────────────────────
 export let _lastResults = null;
 export const _ignoredIssues = new Set(); // "fileIdx-issueIdx"
 
-// ── Active filters ────────────────────────────────────────────────────────────
 const _filters = { severity: new Set(), category: new Set() };
 
 function toggleFilter(type, value, el) {
@@ -23,17 +20,15 @@ function clearFilters() {
     applyFilters();
 }
 
-function isIssueVisible(issue, fileIdx, issueIdx) {
-    // Ignorowane są widoczne (wyszarzone) — chyba że dodatkowo filtr je ukrywa
+function isIssueVisible(issue) {
     if (_filters.severity.size > 0 && !_filters.severity.has(issue.severity)) return false;
     if (_filters.category.size > 0 && !_filters.category.has(issue.category)) return false;
     return true;
 }
 
 function isIssueCounted(issue, fileIdx, issueIdx) {
-    // Do licznika ukrytych: ignorowane + przefiltrowane
     if (_ignoredIssues.has(`${fileIdx}-${issueIdx}`)) return false;
-    return isIssueVisible(issue, fileIdx, issueIdx);
+    return isIssueVisible(issue);
 }
 
 function applyFilters() {
@@ -43,12 +38,12 @@ function applyFilters() {
         file.issues.forEach((issue, iIdx) => {
             const el = document.getElementById(`issue-${fIdx}-${iIdx}`);
             if (!el) return;
-            const visible = isIssueVisible(issue, fIdx, iIdx);
+            const visible = isIssueVisible(issue);
             el.style.display = visible ? '' : 'none';
             if (visible && !_ignoredIssues.has(`${fIdx}-${iIdx}`)) anyActive = true;
         });
         const empty = document.getElementById(`empty-${fIdx}`);
-        if (empty) empty.style.display = anyActive ? 'none' : '';
+        if (empty) empty.style.display = anyActive || file.issues.length === 0 ? 'none' : '';
     });
     updateFilterCount();
 }
@@ -96,23 +91,21 @@ function recalculateSummary() {
         warnings += active.filter(i => i.severity === 'Warning').length;
         info += active.filter(i => i.severity === 'Info').length;
 
-        // Score = 100 minus kary za aktywne issues
+        // Same penalties as AIResponseParser.CalculateScore on the backend.
         const penalty = active.reduce((s, i) => s + (penalties[i.severity] ?? 0), 0);
         const fileScore = Math.max(0, 100 - penalty);
         totalScore += fileScore;
 
-        // Zaktualizuj score per plik
         const scoreEl = document.querySelector(`#card${fIdx} .file-score`);
         if (scoreEl) {
-            const fc = fileScore >= 80 ? 'var(--green)' : fileScore >= 60 ? 'var(--yellow)' : 'var(--red)';
             scoreEl.textContent = `${fileScore}/100`;
-            scoreEl.style.color = fc;
+            scoreEl.style.color = scoreColor(fileScore);
         }
     });
 
     const overallScore = _lastResults.files.length > 0
         ? Math.round(totalScore / _lastResults.files.length) : 0;
-    const scoreColor = overallScore >= 80 ? 'var(--green)' : overallScore >= 60 ? 'var(--yellow)' : 'var(--red)';
+    const overallColor = scoreColor(overallScore);
 
     const stats = document.querySelectorAll('.stat .stat-value');
     if (stats[0]) stats[0].textContent = critical;
@@ -121,21 +114,28 @@ function recalculateSummary() {
 
     const ringText = document.querySelector('.score-ring-text');
     const ringCircle = document.querySelector('.score-ring circle:last-child');
-    if (ringText) { ringText.textContent = overallScore; ringText.style.color = scoreColor; }
+    if (ringText) { ringText.textContent = overallScore; ringText.style.color = overallColor; }
     if (ringCircle) {
         const circ = Math.PI * 2 * 26;
         ringCircle.setAttribute('stroke-dashoffset', circ * (1 - overallScore / 100));
-        ringCircle.setAttribute('stroke', scoreColor);
+        ringCircle.setAttribute('stroke', overallColor);
     }
 }
 
 function restoreIgnored() {
+    _ignoredIssues.forEach(key => {
+        const el = document.getElementById(`issue-${key}`);
+        el?.classList.remove('ignored');
+        const btn = el?.querySelector('.ignore-btn');
+        if (btn) btn.textContent = t('btn.ignore');
+    });
     _ignoredIssues.clear();
     applyFilters();
+    recalculateSummary();
 }
 
 export function renderResultsInto(data, area) {
-    // Unikalny prefix żeby ID nie kolidowały z głównym widokiem
+    // Keeps element ids unique when several results are on the page.
     const prefix = 'h' + Math.random().toString(36).slice(2, 7);
     _renderResults(data, area, false, prefix);
 }
@@ -143,58 +143,58 @@ export function renderResultsInto(data, area) {
 export function renderResults(data) {
     _lastResults = data;
     _ignoredIssues.clear();
+    _filters.severity.clear();
+    _filters.category.clear();
     const area = document.getElementById('resultsArea');
     _renderResults(data, area, true, '');
 }
 
 function _renderResults(data, area, isMain, prefix) {
     const score = data.summary.overallScore;
-    const scoreColor = score >= 80 ? 'var(--green)' : score >= 60 ? 'var(--yellow)' : 'var(--red)';
+    const overallColor = scoreColor(score);
     const circ = Math.PI * 2 * 26;
     const offset = circ * (1 - score / 100);
 
-    // Zbierz unikalne kategorie z wyników
     const categories = [...new Set(data.files.flatMap(f => f.issues.map(i => i.category)))];
 
     let html = `
         <div class="summary-bar">
-            <div class="stat"><div class="stat-value" style="color:var(--red)">${data.summary.critical}</div><div class="stat-label">Krytyczne</div></div>
-            <div class="stat"><div class="stat-value" style="color:var(--yellow)">${data.summary.warnings}</div><div class="stat-label">Ostrzeżenia</div></div>
-            <div class="stat"><div class="stat-value" style="color:var(--accent)">${data.summary.info}</div><div class="stat-label">Informacje</div></div>
-            <div class="stat"><div class="stat-value" style="color:var(--text2)">${data.files.length}</div><div class="stat-label">Pliki</div></div>
+            <div class="stat"><div class="stat-value" style="color:var(--red)">${data.summary.critical}</div><div class="stat-label">${t('filter.critical')}</div></div>
+            <div class="stat"><div class="stat-value" style="color:var(--yellow)">${data.summary.warnings}</div><div class="stat-label">${t('filter.warnings')}</div></div>
+            <div class="stat"><div class="stat-value" style="color:var(--accent)">${data.summary.info}</div><div class="stat-label">${t('filter.info')}</div></div>
+            <div class="stat"><div class="stat-value" style="color:var(--text2)">${data.files.length}</div><div class="stat-label">${t('results.files')}</div></div>
             <div class="score-ring">
                 <svg width="64" height="64" viewBox="0 0 64 64">
                     <circle cx="32" cy="32" r="26" fill="none" stroke="var(--border)" stroke-width="4"/>
-                    <circle cx="32" cy="32" r="26" fill="none" stroke="${scoreColor}"
+                    <circle cx="32" cy="32" r="26" fill="none" stroke="${overallColor}"
                         stroke-width="4" stroke-linecap="round"
                         stroke-dasharray="${circ}" stroke-dashoffset="${offset}"
                         style="transition:stroke-dashoffset 1s ease"/>
                 </svg>
-                <div class="score-ring-text" style="color:${scoreColor}">${score}</div>
+                <div class="score-ring-text" style="color:${overallColor}">${score}</div>
             </div>
         </div>`;
 
     if (data.summary.generalFeedback)
         html += `<div class="general-feedback">💬 ${escapeHtml(data.summary.generalFeedback)}</div>`;
 
-    // Pasek filtrów
-    html += `
+    if (isMain) html += `
         <div class="filter-bar">
             <div class="filter-group">
-                <span class="filter-group-label">Ważność:</span>
-                <button class="filter-chip critical" onclick="toggleFilter('severity','Critical',this)">⚠ Krytyczne</button>
-                <button class="filter-chip warning"  onclick="toggleFilter('severity','Warning',this)">! Ostrzeżenia</button>
-                <button class="filter-chip info"     onclick="toggleFilter('severity','Info',this)">i Info</button>
+                <span class="filter-group-label">${t('filter.severity')}</span>
+                <button class="filter-chip critical" onclick="toggleFilter('severity','Critical',this)">⚠ ${t('filter.critical')}</button>
+                <button class="filter-chip warning"  onclick="toggleFilter('severity','Warning',this)">! ${t('filter.warnings')}</button>
+                <button class="filter-chip info"     onclick="toggleFilter('severity','Info',this)">i ${t('filter.info')}</button>
             </div>
             ${categories.length > 0 ? `
             <div class="filter-group">
-                <span class="filter-group-label">Kategoria:</span>
-                ${categories.map(c => `<button class="filter-chip cat" onclick="toggleFilter('category','${c}',this)">${escapeHtml(c)}</button>`).join('')}
+                <span class="filter-group-label">${t('filter.category')}</span>
+                ${categories.map(c => `<button class="filter-chip cat" onclick="toggleFilter('category',${jsArg(c)},this)">${escapeHtml(c)}</button>`).join('')}
             </div>` : ''}
             <div class="filter-actions">
                 <span class="filter-count" id="filter-count"></span>
-                <button class="filter-clear" onclick="clearFilters()">Wyczyść filtry</button>
-                <button class="filter-clear" onclick="restoreIgnored()" title="Przywróć zignorowane">↩ Przywróć</button>
+                <button class="filter-clear" onclick="clearFilters()">${t('btn.clearFilters')}</button>
+                <button class="filter-clear" onclick="restoreIgnored()" title="${t('btn.restoreIgnored')}">${t('btn.restore')}</button>
             </div>
         </div>`;
 
@@ -202,7 +202,6 @@ function _renderResults(data, area, isMain, prefix) {
         const crit = file.issues.filter(i => i.severity === 'Critical').length;
         const warn = file.issues.filter(i => i.severity === 'Warning').length;
         const info = file.issues.filter(i => i.severity === 'Info').length;
-        const fc = file.score >= 80 ? 'var(--green)' : file.score >= 60 ? 'var(--yellow)' : 'var(--red)';
         const cardId = `${prefix}card${idx}`;
 
         html += `
@@ -218,15 +217,14 @@ function _renderResults(data, area, isMain, prefix) {
                             ${warn > 0 ? `<span class="badge warning">! ${warn}</span>` : ''}
                             ${info > 0 ? `<span class="badge info">i ${info}</span>` : ''}
                         </div>
-                        ${file.originalCode ? `<button class="file-preview-btn" onclick="event.stopPropagation();previewCode('${escapeHtml(file.filePath)}',decodeURIComponent('${encodeURIComponent(file.originalCode)}'))" title="Podgląd kodu">👁</button>` : ''}
-                        <span class="file-score" style="color:${fc}">${file.score}/100</span>
+                        <span class="file-score" style="color:${scoreColor(file.score)}">${file.score}/100</span>
                         <span class="chevron">▼</span>
                     </div>
                 </div>
                 <div class="file-issues">
                     ${file.issues.map((issue, iIdx) => renderIssue(issue, `${prefix}${idx}`, iIdx, isMain)).join('')}
                     <div id="${prefix}empty-${idx}" class="no-issues-msg" style="display:none">
-                        ✓ Wszystkie issues ukryte lub przefiltrowane.
+                        ✓ ${t('results.allHidden')}
                     </div>
                     ${file.issues.length === 0 ? `<div style="padding:14px 16px;font-size:12px;color:var(--green)">✓ ${t('results.noIssues')}</div>` : ''}
                 </div>
@@ -255,23 +253,23 @@ function renderIssue(issue, cardIdx, issueIdx, isMain = true) {
                     <span class="issue-title">${escapeHtml(issue.title)}</span>
                     <span class="issue-cat">${escapeHtml(issue.category)}</span>
                     ${issue.line ? `<span class="issue-line">L${issue.line}</span>` : ''}
-                    ${isMain ? `<button class="ignore-btn" onclick="ignoreIssue('${cardIdx}',${issueIdx})" title="Oznacz jako false positive">${t('btn.ignore')}</button>` : ''}
+                    ${isMain ? `<button class="ignore-btn" onclick="ignoreIssue('${cardIdx}',${issueIdx})" title="${t('btn.ignoreHint')}">${t('btn.ignore')}</button>` : ''}
                 </div>
                 <div class="issue-desc">${escapeHtml(issue.description)}</div>
                 ${issue.suggestion ? `<div class="issue-suggestion">${escapeHtml(issue.suggestion)}</div>` : ''}
                 ${hasDiff ? `
                 <div class="diff-toggle" onclick="toggleDiff('${diffId}')">
-                    <span>⟨/⟩ Pokaż kod do zmiany</span>
+                    <span>${t('btn.showCode')}</span>
                 </div>
                 <div class="diff-block" id="${diffId}" style="display:none">
                     ${issue.codeBefore ? `
                     <div class="diff-section">
-                        <div class="diff-label before">❌ Przed</div>
+                        <div class="diff-label before">❌ ${t('diff.before')}</div>
                         <pre class="diff-code before">${escapeHtml(stripCodeFences(issue.codeBefore))}</pre>
                     </div>` : ''}
                     ${issue.codeAfter ? `
                     <div class="diff-section">
-                        <div class="diff-label after">✅ Po</div>
+                        <div class="diff-label after">✅ ${t('diff.after')}</div>
                         <pre class="diff-code after">${escapeHtml(stripCodeFences(issue.codeAfter))}</pre>
                     </div>` : ''}
                 </div>` : ''}
@@ -295,7 +293,6 @@ function toggleCard(cardId) {
     document.getElementById(cardId).classList.toggle('open');
 }
 
-// ── Loader ────────────────────────────────────────────────────────────────────
 export let _lastLoaderMsg = null;
 
 export function showLoader(msg = t('btn.analyzing')) {

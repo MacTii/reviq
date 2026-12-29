@@ -3,8 +3,7 @@ using System.Threading.Channels;
 
 namespace Reviq.API.Webhooks;
 
-// Bounded so a burst of webhooks can't grow memory unbounded — WriteAsync/EnqueueAsync
-// simply awaits until there's room, which is the desired backpressure for this workload.
+// Bounded so that a burst of webhooks waits for room instead of growing memory without limit.
 public sealed class WebhookQueue : IWebhookQueue
 {
     private readonly Channel<WebhookPayload> _channel = Channel.CreateBounded<WebhookPayload>(

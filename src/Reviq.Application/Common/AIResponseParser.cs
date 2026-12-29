@@ -7,6 +7,8 @@ namespace Reviq.Application.Common;
 
 public static class AIResponseParser
 {
+    private const string FallbackTitle = "Review unavailable";
+
     public static FileReview Parse(string rawJson, string filePath, string language)
     {
         var json = ExtractJson(rawJson);
@@ -34,8 +36,11 @@ public static class AIResponseParser
         new(filePath, language, 0, new List<ReviewIssue>
         {
             new ReviewIssue(IssueSeverity.Warning, IssueCategory.Bug,
-                "Review unavailable", message)
+                FallbackTitle, message)
         });
+
+    public static bool IsFallback(FileReview review) =>
+        review.Issues is [{ Title: FallbackTitle }];
 
     private static ReviewIssue ParseIssue(JsonElement el)
     {
@@ -49,7 +54,7 @@ public static class AIResponseParser
         var before = el.TryGetProperty("codeBefore", out var cb) ? cb.GetString() : null;
         var after = el.TryGetProperty("codeAfter", out var ca) ? ca.GetString() : null;
 
-        // Nullify diff if identical or not valid code
+        // Models sometimes echo the same snippet twice or put prose here; showing that as a diff is misleading.
         if (string.Equals(before?.Trim(), after?.Trim(), StringComparison.Ordinal)
             || !IsLikelyCode(before) || !IsLikelyCode(after))
         {
@@ -64,7 +69,6 @@ public static class AIResponseParser
     {
         var text = raw.Trim();
 
-        // Handle ```json ... ``` blocks
         var mdMatch = Regex.Match(text, @"```(?:json)?\s*(\{[\s\S]*?\})\s*```");
         if (mdMatch.Success) return mdMatch.Groups[1].Value.Trim();
 

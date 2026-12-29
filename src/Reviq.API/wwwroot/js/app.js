@@ -1,9 +1,8 @@
 import { _lang, loadLocale } from './i18n.js';
 import { initProviders, pollProviderStatus } from './providers.js';
 import { loadHistory } from './history.js';
-import './export.js'; // rejestruje window.exportHTML/exportPDF — nic go nie importuje wprost
+import './export.js';
 
-// ── Tabs ──────────────────────────────────────────────────────────────────────
 function switchTab(tab) {
     document.getElementById('tabSnippet').classList.toggle('active', tab === 'snippet');
     document.getElementById('tabRepo').classList.toggle('active', tab === 'repo');
@@ -22,14 +21,10 @@ function showPage(page) {
 window.switchTab = switchTab;
 window.showPage = showPage;
 
-// ── Init ──────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.lang-btn').forEach(b =>
         b.classList.toggle('active', b.dataset.lang === _lang));
+    setInterval(pollProviderStatus, 30000);
 });
 
 loadLocale(_lang).then(() => initProviders());
-
-document.addEventListener('DOMContentLoaded', () => {
-    setInterval(pollProviderStatus, 30000);
-});

@@ -13,6 +13,8 @@ public static class ReviewSummaryBuilder
         var info = all.Count(i => i.Severity == IssueSeverity.Info);
         var score = files.Count > 0 ? (int)files.Average(f => f.Score) : 100;
 
+        var failed = files.Count(AIResponseParser.IsFallback);
+
         var feedback = critical switch
         {
             > 5 => $"Code requires urgent attention — {critical} critical issues found.",
@@ -21,6 +23,11 @@ public static class ReviewSummaryBuilder
                 ? $"No critical errors, but {warnings} warnings require attention."
                 : "Code looks solid. Minor suggestions may improve readability."
         };
+
+        if (failed > 0)
+            feedback = failed == files.Count
+                ? "The review could not be completed."
+                : $"{failed} of {files.Count} files could not be reviewed. {feedback}";
 
         return new ReviewSummary(all.Count, critical, warnings, info, score, feedback);
     }

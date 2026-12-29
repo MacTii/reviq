@@ -17,9 +17,10 @@ public sealed class GitLabProvider(HttpClient httpClient, IOptions<GitOptions> o
     {
         SetAuth(token);
         var encoded = Uri.EscapeDataString(repoFullName);
-        await httpClient.PostAsJsonAsync(
+        var response = await httpClient.PostAsJsonAsync(
             $"{_opts.GitLab.BaseUrl}/projects/{encoded}/merge_requests/{prNumber}/notes",
             new { body });
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task SetCommitStatusAsync(
@@ -33,9 +34,10 @@ public sealed class GitLabProvider(HttpClient httpClient, IOptions<GitOptions> o
             description,
             name = _opts.StatusContext
         };
-        await httpClient.PostAsJsonAsync(
+        var response = await httpClient.PostAsJsonAsync(
             $"{_opts.GitLab.BaseUrl}/projects/{encoded}/statuses/{commitSha}",
             payload);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task<List<PrFile>> GetPrFilesAsync(
@@ -46,17 +48,27 @@ public sealed class GitLabProvider(HttpClient httpClient, IOptions<GitOptions> o
         var response = await httpClient.GetAsync(
             $"{_opts.GitLab.BaseUrl}/projects/{encoded}/merge_requests/{prNumber}/diffs");
 
-        if (!response.IsSuccessStatusCode) return new();
+        response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(json);
 
-        return doc.RootElement.EnumerateArray().Select(f => new PrFile(
-            FileName: f.TryGetProperty("new_path", out var fn) ? fn.GetString() ?? "" : "",
-            Patch: f.TryGetProperty("diff", out var p) ? p.GetString() ?? "" : "",
-            RawUrl: "",
-            Status: f.TryGetProperty("new_file", out var nf) && nf.GetBoolean() ? "added" : "modified"
-        )).ToList();
+        return doc.RootElement.EnumerateArray().Select(f =>
+        {
+            var path = f.TryGetProperty("new_path", out var fn) ? fn.GetString() ?? "" : "";
+            return new PrFile(
+                FileName: path,
+                Patch: f.TryGetProperty("diff", out var p) ? p.GetString() ?? "" : "",
+                RawUrl: $"{_opts.GitLab.BaseUrl}/projects/{encoded}/repository/files/{Uri.EscapeDataString(path)}/raw?ref=refs/merge-requests/{prNumber}/head",
+                Status: GetStatus(f));
+        }).ToList();
+    }
+
+    private static string GetStatus(JsonElement file)
+    {
+        if (file.TryGetProperty("deleted_file", out var deleted) && deleted.GetBoolean()) return "removed";
+        if (file.TryGetProperty("new_file", out var added) && added.GetBoolean()) return "added";
+        return "modified";
     }
 
     private void SetAuth(string token)

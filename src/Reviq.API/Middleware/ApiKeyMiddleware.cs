@@ -5,9 +5,7 @@ using System.Text;
 
 namespace Reviq.API.Middleware;
 
-// Optional, off-by-default gate for the API surface. Disabled while Security:ApiKey is empty
-// (the default), matching how AI provider keys work elsewhere in this app. Webhook endpoints
-// are excluded — they authenticate via their own signature/token instead (see WebhookController).
+// Webhook endpoints are excluded because they authenticate with their own signature or token.
 public sealed class ApiKeyMiddleware(RequestDelegate next)
 {
     private const string HeaderName = "X-Api-Key";

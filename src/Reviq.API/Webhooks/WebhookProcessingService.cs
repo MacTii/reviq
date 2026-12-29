@@ -4,10 +4,7 @@ using Reviq.Domain.Entities;
 
 namespace Reviq.API.Webhooks;
 
-// Drains the webhook queue in the background, capping concurrent AI reviews so a burst of
-// PR webhooks can't overwhelm the configured AI provider. Each item gets its own DI scope
-// (IMediator and its dependencies are scoped, and there's no HTTP request scope to borrow
-// here — see WebhookController for why that matters).
+// Concurrency is capped so that a burst of PR webhooks cannot overwhelm the AI provider.
 public sealed class WebhookProcessingService(
     IWebhookQueue queue,
     IServiceScopeFactory scopeFactory,

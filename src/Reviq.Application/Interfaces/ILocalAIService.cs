@@ -10,10 +10,8 @@ public interface ILocalAIService
     bool CancelDownload(string fileName);
     DownloadStatusResult GetDownloadStatus(string fileName);
     bool DeleteModel(string fileName);
-    string ModelsDirectory { get; }
 }
 
-// ── Result types ──────────────────────────────────────────────────────────────
 public sealed record LocalAIModelsResult(string ModelsDir, IReadOnlyList<InstalledModel> Models);
 
 public sealed record InstalledModel(string FileName, long Size, double SizeMb);

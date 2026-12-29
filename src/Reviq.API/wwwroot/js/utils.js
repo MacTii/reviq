@@ -1,10 +1,19 @@
-// ── Utilities ─────────────────────────────────────────────────────────────────
 import { t } from './i18n.js';
 
 export function escapeHtml(str) {
     if (!str) return '';
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// For arguments of inline handlers: escapeHtml alone is not enough, because the browser decodes
+// the attribute before running it as JavaScript.
+export function jsArg(value) {
+    return escapeHtml(JSON.stringify(value));
+}
+
+export function scoreColor(score) {
+    return score >= 80 ? 'var(--green)' : score >= 60 ? 'var(--yellow)' : 'var(--red)';
 }
 
 export function detectLang(fileName) {
