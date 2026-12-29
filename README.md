@@ -10,6 +10,7 @@ Runs offline with a local model, or with your own Claude, OpenAI, Groq or OpenRo
 
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download)
 [![SQLite](https://img.shields.io/badge/SQLite-storage-003B57?logo=sqlite&logoColor=white)](docs/ARCHITECTURE.md#tech-stack)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/MacTii/reviq)](https://github.com/MacTii/reviq/commits/master)
 [![Issues](https://img.shields.io/github/issues/MacTii/reviq)](https://github.com/MacTii/reviq/issues)
 [![Stars](https://img.shields.io/github/stars/MacTii/reviq)](https://github.com/MacTii/reviq/stargazers)
@@ -135,3 +136,7 @@ Run both from the repository root. With `dotnet run`, Swagger is available at <h
 The backend is ASP.NET Core in four Clean Architecture layers, and the frontend is plain JavaScript modules without a build step. Project layout, design decisions and known limitations are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Found a bug or have an idea? [Open an issue](https://github.com/MacTii/reviq/issues).
+
+## License
+
+Released under the [MIT License](LICENSE).
