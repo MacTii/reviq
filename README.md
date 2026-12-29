@@ -1,59 +1,142 @@
-# Reviq — AI Code Review
+<div align="center">
 
-Reviq reviews your code with AI. Paste a snippet, drop in a batch of files, point it at a local git repository, or wire it up to your GitHub/GitLab pull requests so every PR gets reviewed automatically. Runs fully offline with a local model, or use your own API key for Claude, OpenAI, Groq, or OpenRouter — your choice.
+<img src="src/Reviq.API/wwwroot/favicon.svg" width="88" alt="Reviq logo">
 
-## Screenshots
+# Reviq
 
-| Code analysis (paste/upload files) | Local AI model management |
-|---|---|
-| ![Code analysis](docs/screenshots/01-analyze-code.png) | ![Local AI](docs/screenshots/02-local-ai-models.png) |
+**Self-hosted AI code review for snippets, local git repositories and pull requests.**
 
-| Git repository review | Analysis history |
-|---|---|
-| ![Repository](docs/screenshots/03-repo-tab.jpg) | ![History](docs/screenshots/04-history.jpg) |
+Runs offline with a local model, or with your own Claude, OpenAI, Groq or OpenRouter key.
 
-## What you can do with it
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download)
+[![SQLite](https://img.shields.io/badge/SQLite-storage-003B57?logo=sqlite&logoColor=white)](docs/ARCHITECTURE.md#tech-stack)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/MacTii/reviq)](https://github.com/MacTii/reviq/commits/master)
+[![Issues](https://img.shields.io/github/issues/MacTii/reviq)](https://github.com/MacTii/reviq/issues)
+[![Stars](https://img.shields.io/github/stars/MacTii/reviq)](https://github.com/MacTii/reviq/stargazers)
 
-- **Review a code snippet** — paste code or drag in files, pick a language, hit analyze. You get a score out of 100, issues grouped by severity (Critical / Warning / Info), plain-language explanations, and a before/after fix suggestion where relevant.
-- **Review a local git repository** — point Reviq at a folder on your machine and choose what to review: the last commit, everything since your last push, uncommitted changes, or the whole repo. No need to manually copy files around.
-- **Get PRs reviewed automatically** — connect a GitHub or GitLab webhook and every opened or updated pull request gets an AI review comment plus a pass/fail commit status, with no manual step on your end.
-- **Run everything offline** — download a code model straight from Hugging Face inside the app and review code without your source ever leaving your machine.
-- **Switch AI providers anytime** — flip between a local model and a cloud provider from the UI, no restart needed. Reviq shows you which providers are actually reachable right now.
-- **Keep a history of past reviews** — every analysis is saved and stays available even after you restart the app; revisit anything you've run and open it back up.
-- **Export a report** — save any analysis as a standalone HTML file, or print it to PDF, to share with your team.
-- **Use it in Polish or English** — full UI translation with a one-click language switch.
+[Quick start](#quick-start) ·
+[AI providers](#ai-providers) ·
+[Pull request reviews](#pull-request-reviews) ·
+[Configuration](#configuration) ·
+[Architecture](docs/ARCHITECTURE.md)
 
-## Getting started
+<img src="docs/screenshots/review.png" width="860" alt="Review of a C# class: score, issues by severity and a suggested fix shown as a before/after diff">
 
-**Requirements:** [.NET 10 SDK](https://dotnet.microsoft.com/download), and `git` available on your PATH if you want to review local repositories.
+</div>
+
+## Features
+
+- **Scored reviews.** Every file gets a score out of 100, with issues marked Critical, Warning or Info and a before/after fix where it helps.
+- **Local repositories.** Review the last commit, everything since your last push, uncommitted changes or the whole repo.
+- **Pull requests.** A GitHub or GitLab webhook posts the review as a comment and sets a commit status.
+- **Offline mode.** Download a model from Hugging Face inside the app, and your code never leaves your machine.
+- **Seven providers.** Switch between local and cloud models from the UI, without a restart.
+- **History and export.** Past reviews are stored in SQLite and can be saved as HTML or PDF.
+- **English and Polish UI.**
+
+## Quick start
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), and `git` on your PATH to review local repositories.
 
 ```bash
-git clone <repo-url>
-cd Reviq
-dotnet build
-cd src/Reviq.API
+git clone https://github.com/MacTii/reviq.git
+cd reviq/src/Reviq.API
 dotnet run
 ```
 
-Open `http://localhost:5000` in your browser — that's the whole app, no separate frontend server needed.
+Open <http://localhost:5000>. If no model is installed yet, Reviq opens the model manager, where you can download one and start reviewing.
 
-### Setting up an AI provider
+## Screenshots
 
-You need at least one working provider before you can run a review:
+| Repository review | Local models |
+|---|---|
+| ![Review of the last commit in a repository](docs/screenshots/repository.png) | ![Model manager with recommended models and Hugging Face search](docs/screenshots/local-models.png) |
 
-- **Easiest: a local model.** Open the "Local AI" panel in the app, pick one of the recommended models (or search Hugging Face for any GGUF model), and download it. Nothing to configure — Reviq runs it in-process.
-- **Ollama / LM Studio.** Install and start either one on your machine, then just select it as the provider in the app. By default Reviq looks for Ollama at `localhost:11434` and LM Studio at `localhost:1234`.
-- **A cloud provider (Claude, OpenAI, Groq, or OpenRouter).** Add your API key to `src/Reviq.API/appsettings.json` (or, better, to `appsettings.Development.json` / [user-secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) so it never ends up committed) under the matching `AI:<Provider>:ApiKey` entry, then restart the app. It'll show up as configured in the provider switcher.
+![History of past reviews with their scores](docs/screenshots/history.png)
 
-### Setting up automatic PR reviews
+## AI providers
 
-1. Add your `Git:GitHub:Token` / `Git:GitLab:Token` to `appsettings.json` — this is what Reviq uses to post comments and commit statuses back to your repo.
-2. Pick a webhook secret and set it as `Git:GitHub:WebhookSecret` (or `Git:GitLab:WebhookSecret`) — this is what stops anyone who finds your webhook URL from triggering fake reviews. Use the same value when creating the webhook in the next step.
-3. In your GitHub/GitLab repository settings, add a webhook pointing at `https://<your-server>/api/webhook/github` (or `/gitlab`), triggered on pull request / merge request events, with the secret from step 2.
-4. Open a PR — Reviq picks it up, reviews the changed files, and posts the result as a comment with a commit status.
+| Provider | Runs | Setup |
+|---|---|---|
+| Local AI | In the app | Download a `.gguf` model from the UI |
+| Ollama | On your machine | Start Ollama (`localhost:11434`) |
+| LM Studio | On your machine | Start its server (`localhost:1234`) |
+| Claude | Cloud | `AI__Claude__ApiKey` |
+| OpenAI | Cloud | `AI__OpenAI__ApiKey` |
+| Groq | Cloud | `AI__Groq__ApiKey` |
+| OpenRouter | Cloud | `AI__OpenRouter__ApiKey` |
 
-This needs Reviq to be reachable from GitHub/GitLab, so for real usage you'll want to deploy it somewhere public (or tunnel it, e.g. with ngrok, for testing). If you skip step 2, webhooks still work, just without signature verification.
+Set API keys as environment variables, so they don't end up in a commit:
 
-## More for developers
+```bash
+# Linux, macOS
+export AI__Claude__ApiKey="your-key"
 
-Architecture, project layout, tech stack, and the current list of known limitations live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+# PowerShell
+$env:AI__Claude__ApiKey = "your-key"
+```
+
+Restart the app and pick the provider in the top right corner.
+
+> [!NOTE]
+> With a cloud provider, the code you review is sent to that provider. Use Local AI, Ollama or LM Studio to keep it on your machine.
+
+## Pull request reviews
+
+1. Set the access token and a webhook secret of your choice:
+
+   | | GitHub | GitLab |
+   |---|---|---|
+   | Token | `Git__GitHub__Token` | `Git__GitLab__Token` |
+   | Secret | `Git__GitHub__WebhookSecret` | `Git__GitLab__WebhookSecret` |
+
+2. Add a webhook in the repository settings:
+
+   | | GitHub | GitLab |
+   |---|---|---|
+   | URL | `https://<your-server>/api/webhook/github` | `https://<your-server>/api/webhook/gitlab` |
+   | Events | Pull requests | Merge request events |
+   | Content type | `application/json` | |
+   | Secret | The secret from step 1 | The secret from step 1 |
+
+3. Open a pull request. Reviq reviews up to 10 changed files, posts a comment and marks the commit as passed when the average score is at least 70.
+
+GitHub or GitLab must be able to reach the server. For local testing, use a tunnel such as [ngrok](https://ngrok.com).
+
+> [!WARNING]
+> Without a webhook secret, Reviq accepts requests from anyone who knows the URL.
+
+## Configuration
+
+Settings live in [`src/Reviq.API/appsettings.json`](src/Reviq.API/appsettings.json). Each one can be overridden with an environment variable, with `__` in place of `:`.
+
+| Setting | Default | Description |
+|---|---|---|
+| `Urls` | `http://localhost:5000` | Address the app listens on |
+| `ConnectionStrings:Default` | `Data Source=reviq.db` | SQLite database |
+| `Security:ApiKey` | empty | When set, the API requires this key and the UI asks for it |
+| `Cors:AllowedOrigins` | `http://localhost:5000` | Origins allowed to call the API |
+| `LocalAI:ModelsDir` | `Models` | Folder for downloaded models |
+| `Ollama:TimeoutMinutes` | `15` | Time limit for a single Ollama review |
+| `AI:<Provider>:DefaultModel` | varies | Model selected on startup |
+
+> [!IMPORTANT]
+> Reviq can read any git repository on the machine it runs on. Set `Security:ApiKey` before exposing it to a network.
+
+## Development
+
+```bash
+dotnet build
+dotnet test
+```
+
+Run both from the repository root. With `dotnet run`, Swagger is available at <http://localhost:5000/swagger>.
+
+The backend is ASP.NET Core in four Clean Architecture layers, and the frontend is plain JavaScript modules without a build step. Project layout, design decisions and known limitations are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+Found a bug or have an idea? [Open an issue](https://github.com/MacTii/reviq/issues).
+
+## License
+
+Released under the [MIT License](LICENSE).
