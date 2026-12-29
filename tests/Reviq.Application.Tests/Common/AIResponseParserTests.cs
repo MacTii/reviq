@@ -91,6 +91,23 @@ public class AIResponseParserTests
     }
 
     [Fact]
+    public void Parse_CodeAsArrayOfLines_IsJoined()
+    {
+        var json = """
+            { "issues": [
+              { "severity": "Critical", "category": "Security", "title": "t", "description": "d",
+                "codeBefore": ["var a = 1;"], "codeAfter": ["var a = 1;", "var b = 2;"] }
+            ] }
+            """;
+
+        var issue = Assert.Single(AIResponseParser.Parse(json, "a.cs", "C#").Issues);
+
+        Assert.Equal("t", issue.Title);
+        Assert.Equal("var a = 1;", issue.CodeBefore);
+        Assert.Equal("var a = 1;\nvar b = 2;", issue.CodeAfter);
+    }
+
+    [Fact]
     public void BuildFallback_SetsWarningSeverityAndZeroScore()
     {
         var result = AIResponseParser.BuildFallback("a.cs", "C#", "boom");

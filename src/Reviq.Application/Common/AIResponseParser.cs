@@ -50,9 +50,9 @@ public static class AIResponseParser
         var desc = GetString(el, "description");
         var line = el.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Number
                          ? l.GetInt32() : (int?)null;
-        var suggestion = el.TryGetProperty("suggestion", out var sg) ? sg.GetString() : null;
-        var before = el.TryGetProperty("codeBefore", out var cb) ? cb.GetString() : null;
-        var after = el.TryGetProperty("codeAfter", out var ca) ? ca.GetString() : null;
+        var suggestion = GetText(el, "suggestion");
+        var before = GetText(el, "codeBefore");
+        var after = GetText(el, "codeAfter");
 
         // Models sometimes echo the same snippet twice or put prose here; showing that as a diff is misleading.
         if (string.Equals(before?.Trim(), after?.Trim(), StringComparison.Ordinal)
@@ -134,6 +134,18 @@ public static class AIResponseParser
         return Enum.TryParse<T>(str, ignoreCase: true, out var result) ? result : default;
     }
 
-    private static string GetString(JsonElement el, string prop)
-        => el.TryGetProperty(prop, out var v) ? v.GetString() ?? "" : "";
+    private static string GetString(JsonElement el, string prop) => GetText(el, prop) ?? "";
+
+    // Some models return multi-line values as an array of lines instead of a single string.
+    private static string? GetText(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var value)) return null;
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Array => string.Join('\n', value.EnumerateArray()),
+            _ => null
+        };
+    }
 }
