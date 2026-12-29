@@ -38,11 +38,20 @@ public sealed class HandleWebhookCommandHandler(
         }
 
         var results = await fileReviewer.ReviewAsync(supportedFiles, payload.Token, cancellationToken);
+
+        // No commit status here: a green check on code nobody reviewed would be misleading.
+        if (results.Count == 0)
+        {
+            await gitHost.PostReviewCommentAsync(payload.RepoFullName, payload.PrNumber,
+                "**Reviq** — the review could not be completed. Check the server logs.", payload.Token);
+            return Unit.Value;
+        }
+
         var comment = WebhookCommentBuilder.Build(results);
 
         await gitHost.PostReviewCommentAsync(payload.RepoFullName, payload.PrNumber, comment, payload.Token);
 
-        var overallScore = results.Count > 0 ? results.Average(r => r.Score) : 100;
+        var overallScore = results.Average(r => r.Score);
         await gitHost.SetCommitStatusAsync(payload.RepoFullName, payload.CommitSha,
             overallScore >= 70,
             $"Reviq: score {(int)overallScore}/100 · {results.Sum(r => r.Issues.Count)} issues",

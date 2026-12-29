@@ -31,8 +31,6 @@ public static class DependencyInjection
         return services;
     }
 
-    // ── PERSISTENCE ───────────────────────────────────────────────────────────
-
     private static IServiceCollection AddPersistence(
         this IServiceCollection services, IConfiguration configuration)
     {
@@ -42,8 +40,6 @@ public static class DependencyInjection
         services.AddDbContext<ReviqDbContext>(opts => opts.UseSqlite(connectionString));
         return services;
     }
-
-    // ── OPTIONS ────────────────────────────────────────────────────────────────
 
     private static IServiceCollection AddOptions(
         this IServiceCollection services, IConfiguration configuration)
@@ -56,17 +52,15 @@ public static class DependencyInjection
         return services;
     }
 
-    // ── HTTP CLIENTS ───────────────────────────────────────────────────────────
-
     private static IServiceCollection AddHttpClients(this IServiceCollection services)
     {
         services.AddHttpClient();
 
-        // ✅ Konfiguracja dla Ollama (BaseAddress!)
         services.AddHttpClient(nameof(OllamaProvider), (sp, client) =>
         {
             var opts = sp.GetRequiredService<IOptions<OllamaOptions>>().Value;
             client.BaseAddress = new Uri(opts.BaseUrl);
+            client.Timeout = TimeSpan.FromMinutes(opts.TimeoutMinutes);
         });
 
         services.AddHttpClient<GitHubProvider>();
@@ -90,8 +84,6 @@ public static class DependencyInjection
         return services;
     }
 
-    // ── REPOSITORIES ───────────────────────────────────────────────────────────
-
     private static IServiceCollection AddRepositories(this IServiceCollection services)
     {
         services.AddScoped<IReviewRepository, SqliteReviewRepository>();
@@ -101,14 +93,10 @@ public static class DependencyInjection
         return services;
     }
 
-    // ── AI PROVIDERS ───────────────────────────────────────────────────────────
-
     private static IServiceCollection AddAIProviders(this IServiceCollection services)
     {
-        // LocalAI
         services.AddSingleton<IAIProvider, LocalAIProvider>();
 
-        // ✅ FIX: Ollama przez HttpClientFactory (żeby BaseAddress działał)
         services.AddSingleton<IAIProvider>(sp =>
         {
             var http = sp.GetRequiredService<IHttpClientFactory>()
@@ -120,15 +108,12 @@ public static class DependencyInjection
             return new OllamaProvider(http, logger, options);
         });
 
-        // Cloud providers — each registered via the shared factory helper to avoid
-        // repeating the "resolve HttpClient + logger + options" boilerplate per provider.
         services.AddCloudProvider<ClaudeProvider>((http, log, opts) => new ClaudeProvider(http, log, opts.Claude));
         services.AddCloudProvider<OpenAIProvider>((http, log, opts) => new OpenAIProvider(http, log, opts.OpenAI));
         services.AddCloudProvider<GroqProvider>((http, log, opts) => new GroqProvider(http, log, opts.Groq));
         services.AddCloudProvider<OpenRouterProvider>((http, log, opts) => new OpenRouterProvider(http, log, opts.OpenRouter));
         services.AddCloudProvider<LMStudioProvider>((http, log, opts) => new LMStudioProvider(http, log, opts.LMStudio));
 
-        // Factory
         services.AddSingleton<AIProviderFactory>(sp => new AIProviderFactory(
             sp.GetRequiredService<IEnumerable<IAIProvider>>(),
             sp.GetRequiredService<IOptions<AIProviderOptions>>().Value));
@@ -148,8 +133,6 @@ public static class DependencyInjection
             sp.GetRequiredService<IOptions<AIProviderOptions>>().Value));
         return services;
     }
-
-    // ── LOCAL AI ───────────────────────────────────────────────────────────────
 
     private static IServiceCollection AddLocalAI(this IServiceCollection services)
     {

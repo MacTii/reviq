@@ -28,8 +28,6 @@ public sealed class LocalAIService : ILocalAIService
             "Phi-3.5-mini-instruct-Q4_K_M.gguf",      2_200_000_000L, "rec.phi"),
     };
 
-    public string ModelsDirectory => _modelsDir;
-
     public LocalAIService(IOptions<LocalAIOptions> options, HuggingFaceClient hfClient, ILogger<LocalAIService> logger)
     {
         _modelsDir = options.Value.ModelsDir;

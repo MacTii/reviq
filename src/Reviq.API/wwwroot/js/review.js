@@ -1,14 +1,12 @@
-// ── Review ──────────────────────────────────────────────────────────────────
-import { API } from './api.js';
-import { t } from './i18n.js';
-import { escapeHtml, detectLang, showError, clearError, showSnippetError, clearSnippetError } from './utils.js';
+import { apiFetch } from './api.js';
+import { t, filesWord } from './i18n.js';
+import { escapeHtml, jsArg, detectLang, showError, clearError, showSnippetError, clearSnippetError } from './utils.js';
 import { renderResults, showLoader } from './results.js';
 
-// ── Model sync before review ───────────────────────────────────────────────────
 async function syncModelBeforeReview(scope) {
     const model = document.getElementById(scope === 'snippet' ? 'snippetModel' : 'modelSelect').value;
     if (model) {
-        await fetch(`${API}/ai/model`, {
+        await apiFetch(`/ai/model`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ model })
@@ -16,7 +14,6 @@ async function syncModelBeforeReview(scope) {
     }
 }
 
-// ── Checkbox toggle ───────────────────────────────────────────────────────────
 document.addEventListener('click', e => {
     const item = e.target.closest('.checkbox-item');
     if (!item) return;
@@ -24,7 +21,6 @@ document.addEventListener('click', e => {
     item.querySelector('.check-icon').textContent = item.classList.contains('active') ? '✓' : '';
 });
 
-// ── Line counter ──────────────────────────────────────────────────────────────
 function updateLineCount() {
     const code = document.getElementById('snippetCode').value;
     const lines = code ? code.split('\n').length : 0;
@@ -39,7 +35,6 @@ function updateLineCount() {
 
 document.getElementById('snippetLang').addEventListener('change', updateLineCount);
 
-// ── File upload ───────────────────────────────────────────────────────────────
 const uploadedFiles = [];
 
 document.getElementById('fileInput').addEventListener('change', e => {
@@ -73,8 +68,8 @@ function renderFileList() {
     list.innerHTML = uploadedFiles.map(f => `
         <div class="file-tag">
             <span class="file-tag-name">${escapeHtml(f.name)}</span>
-            <span class="file-tag-preview" onclick="previewFile('${escapeHtml(f.name)}')" title="Podgląd">👁</span>
-            <span class="file-tag-remove" onclick="removeFile('${escapeHtml(f.name)}')" title="Usuń">✕</span>
+            <span class="file-tag-preview" onclick="previewFile(${jsArg(f.name)})" title="${t('btn.preview')}">👁</span>
+            <span class="file-tag-remove" onclick="removeFile(${jsArg(f.name)})" title="${t('localai.delete')}">✕</span>
         </div>`).join('');
 }
 
@@ -98,7 +93,6 @@ function closePreviewModal() {
     document.body.style.overflow = '';
 }
 
-// ── Snippet review ────────────────────────────────────────────────────────────
 async function startSnippetReview() {
     await syncModelBeforeReview('snippet');
     const singleCode = document.getElementById('snippetCode').value.trim();
@@ -106,7 +100,6 @@ async function startSnippetReview() {
     const fileName = document.getElementById('snippetFileName').value.trim() || 'snippet.cs';
     const model = document.getElementById('snippetModel').value;
 
-    // Budujemy listę plików: wklejony kod + uploady
     const filesToReview = [];
 
     if (singleCode) {
@@ -124,11 +117,12 @@ async function startSnippetReview() {
 
     const btn = document.getElementById('snippetBtn');
     btn.disabled = true;
-    btn.textContent = t('analyzing.files', { n: filesToReview.length, files: filesToReview.length > 1 ? t('files.countPlural') : t('files.count') });
-    showLoader(t('analyzing.files', { n: filesToReview.length, files: filesToReview.length > 1 ? t('files.countPlural') : t('files.count') }));
+    const progress = t('analyzing.files', { n: filesToReview.length, files: filesWord(filesToReview.length) });
+    btn.textContent = progress;
+    showLoader(progress);
 
     try {
-        const res = await fetch(`${API}/code/review-batch?model=${encodeURIComponent(model)}`, {
+        const res = await apiFetch(`/code/review-batch`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -152,8 +146,6 @@ async function startSnippetReview() {
     }
 }
 
-// ── Repo review ───────────────────────────────────────────────────────────────
-// ── Path history ──────────────────────────────────────────────────────────────
 const _recentPaths = JSON.parse(sessionStorage.getItem('recentPaths') || '[]');
 
 function saveRecentPath(path) {
@@ -230,18 +222,17 @@ async function checkRepo() {
     const preview = document.getElementById('repoPreview');
     const diffScope = parseInt(document.getElementById('diffScope')?.value ?? '0');
 
-    // Toggle — ta sama ścieżka i ten sam zakres → zamknij
     if (preview.style.display === 'block' && preview.dataset.path === path && parseInt(preview.dataset.scope ?? '-1') === diffScope) {
         preview.style.display = 'none';
         return;
     }
 
     try {
-        const r = await fetch(`${API}/git/info?path=${encodeURIComponent(path)}&diffScope=${diffScope}`);
+        const r = await apiFetch(`/git/info?path=${encodeURIComponent(path)}&diffScope=${diffScope}`);
         const d = await r.json();
         const content = document.getElementById('repoInfoContent');
         if (!d.isValid) {
-            content.innerHTML = `<span style="color:var(--red)">${d.error || t('repo.error.invalid')}</span>`;
+            content.innerHTML = `<span style="color:var(--red)">${t('repo.error.invalid')}</span>`;
         } else {
             _lastRepoInfo = { d, diffScope };
             renderRepoInfo(d, diffScope);
@@ -269,7 +260,7 @@ async function startReview() {
     showLoader();
 
     try {
-        const r = await fetch(`${API}/review?model=${encodeURIComponent(model)}`, {
+        const r = await apiFetch(`/review`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ repoPath: path, files: [], categories: getSelectedCategories(), diffScope })
@@ -288,7 +279,6 @@ async function startReview() {
 
 window.removeFile = removeFile;
 window.previewFile = previewFile;
-window.previewCode = previewCode;
 window.closePreviewModal = closePreviewModal;
 window.updateLineCount = updateLineCount;
 window.startSnippetReview = startSnippetReview;

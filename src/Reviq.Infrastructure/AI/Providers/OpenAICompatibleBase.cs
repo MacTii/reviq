@@ -2,12 +2,9 @@ using Microsoft.Extensions.Logging;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+
 namespace Reviq.Infrastructure.AI.Providers;
 
-/// <summary>
-/// Baza dla providerów używających OpenAI-compatible API (/v1/chat/completions).
-/// Dziedziczy: OpenAIProvider, GroqProvider, OpenRouterProvider, LMStudioProvider.
-/// </summary>
 public abstract class OpenAICompatibleBase : BaseAIProvider
 {
     protected readonly HttpClient _httpClient;
@@ -18,7 +15,8 @@ public abstract class OpenAICompatibleBase : BaseAIProvider
         _httpClient = httpClient;
         _logger = logger;
 
-        _httpClient.BaseAddress = new Uri(baseUrl);
+        // Without the trailing slash (or with a leading one in request paths) Uri resolution drops "/v1".
+        _httpClient.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
         _httpClient.Timeout = TimeSpan.FromMinutes(3);
 
         if (!string.IsNullOrWhiteSpace(apiKey))
@@ -26,12 +24,11 @@ public abstract class OpenAICompatibleBase : BaseAIProvider
                 new AuthenticationHeaderValue("Bearer", apiKey);
     }
 
-
-    public override async Task<bool> IsAvailableAsync()
+    public override async Task<bool> IsAvailableAsync(CancellationToken ct = default)
     {
         try
         {
-            var r = await _httpClient.GetAsync("/models");
+            var r = await _httpClient.GetAsync("models", ct);
             return r.IsSuccessStatusCode;
         }
         catch { return false; }
@@ -41,7 +38,7 @@ public abstract class OpenAICompatibleBase : BaseAIProvider
     {
         try
         {
-            var r = await _httpClient.GetAsync("/models");
+            var r = await _httpClient.GetAsync("models");
             if (!r.IsSuccessStatusCode) return new();
 
             var json = await r.Content.ReadAsStringAsync();
@@ -73,7 +70,7 @@ public abstract class OpenAICompatibleBase : BaseAIProvider
 
         try
         {
-            var response = await _httpClient.PostAsJsonAsync("/chat/completions", request);
+            var response = await _httpClient.PostAsJsonAsync("chat/completions", request);
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync();

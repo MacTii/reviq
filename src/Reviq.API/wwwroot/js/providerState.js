@@ -1,7 +1,4 @@
-// ── Shared provider/model state ─────────────────────────────────────────────
-// Wydzielone z providers.js, bo zarówno providers.js jak i localai.js
-// muszą móc odczytywać ORAZ zapisywać ten stan (importowane bindingi ES
-// są tylko-do-odczytu, więc mutacja musi iść przez settery).
+// Imported ES bindings are read-only, so other modules change this state through the setters.
 export let currentProvider = 'LocalAI';
 export let currentModel = '';
 

@@ -17,8 +17,6 @@ public static class PrFileLanguageDetector
             [".php"] = "PHP",
         };
 
-    public static IReadOnlyCollection<string> SupportedExtensions => (IReadOnlyCollection<string>)ExtensionToLanguage.Keys;
-
     public static bool IsSupported(string fileName) => ExtensionToLanguage.ContainsKey(Path.GetExtension(fileName));
 
     public static string Detect(string fileName) =>

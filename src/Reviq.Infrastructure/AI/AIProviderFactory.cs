@@ -46,9 +46,6 @@ public sealed class AIProviderFactory : IAIProviderFactory
             provider.SetModel(model);
     }
 
-    public IEnumerable<ProviderName> GetAvailableProviders() =>
-        Metas.Select(m => m.Name);
-
     public IEnumerable<ProviderInfo> GetConfiguredProviders() =>
         Metas.Select(m =>
         {

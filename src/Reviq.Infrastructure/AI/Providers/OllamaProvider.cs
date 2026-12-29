@@ -21,10 +21,9 @@ public sealed class OllamaProvider : BaseAIProvider
         CurrentModel = options.Value.DefaultModel;
     }
 
-
-    public override async Task<bool> IsAvailableAsync()
+    public override async Task<bool> IsAvailableAsync(CancellationToken ct = default)
     {
-        try { var r = await _httpClient.GetAsync("/api/tags"); return r.IsSuccessStatusCode; }
+        try { var r = await _httpClient.GetAsync("/api/tags", ct); return r.IsSuccessStatusCode; }
         catch { return false; }
     }
 

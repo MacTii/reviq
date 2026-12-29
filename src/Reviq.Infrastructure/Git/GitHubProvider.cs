@@ -17,9 +17,10 @@ public sealed class GitHubProvider(HttpClient httpClient, IOptions<GitOptions> o
         string repoFullName, int prNumber, string body, string token)
     {
         SetAuth(token);
-        await httpClient.PostAsJsonAsync(
+        var response = await httpClient.PostAsJsonAsync(
             $"{_opts.GitHub.BaseUrl}/repos/{repoFullName}/issues/{prNumber}/comments",
             new { body });
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task SetCommitStatusAsync(
@@ -32,9 +33,10 @@ public sealed class GitHubProvider(HttpClient httpClient, IOptions<GitOptions> o
             description,
             context = _opts.StatusContext
         };
-        await httpClient.PostAsJsonAsync(
+        var response = await httpClient.PostAsJsonAsync(
             $"{_opts.GitHub.BaseUrl}/repos/{repoFullName}/statuses/{commitSha}",
             payload);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task<List<PrFile>> GetPrFilesAsync(
@@ -44,7 +46,7 @@ public sealed class GitHubProvider(HttpClient httpClient, IOptions<GitOptions> o
         var response = await httpClient.GetAsync(
             $"{_opts.GitHub.BaseUrl}/repos/{repoFullName}/pulls/{prNumber}/files");
 
-        if (!response.IsSuccessStatusCode) return new();
+        response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(json);

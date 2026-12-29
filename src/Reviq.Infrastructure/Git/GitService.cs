@@ -22,32 +22,21 @@ public class GitService : IGitProvider
     public async Task<RepoInfo> GetRepoInfoAsync(string repoPath, DiffScope scope = DiffScope.LastCommit, string? commitHash = null)
     {
         if (!Directory.Exists(repoPath) || !Directory.Exists(Path.Combine(repoPath, ".git")))
-            return RepoInfo.Invalid("Podana ścieżka nie jest repozytorium Git.");
+            return RepoInfo.Invalid("The path is not a Git repository.");
 
-        var branch = await RunGitAsync(repoPath, "rev-parse --abbrev-ref HEAD");
-        var latestCommit = await RunGitAsync(repoPath, "rev-parse --short HEAD");
-        var commitMessage = await RunGitAsync(repoPath, "log -1 --pretty=%s");
+        var branch = await RunGitAsync(repoPath, "rev-parse", "--abbrev-ref", "HEAD");
+        var latestCommit = await RunGitAsync(repoPath, "rev-parse", "--short", "HEAD");
+        var commitMessage = await RunGitAsync(repoPath, "log", "-1", "--pretty=%s");
 
-        string diffOutput;
-
-        if (!string.IsNullOrWhiteSpace(commitHash))
-        {
-            diffOutput = await RunGitAsync(repoPath, $"diff --name-only {commitHash}~1 {commitHash}");
-        }
-        else
-        {
-            diffOutput = scope switch
+        var diffOutput = !string.IsNullOrWhiteSpace(commitHash)
+            ? await GetChangedInCommitAsync(repoPath, commitHash)
+            : scope switch
             {
-                DiffScope.LastCommit => await RunGitAsync(repoPath, "diff --name-only HEAD~1 HEAD"),
                 DiffScope.SinceLastPush => await GetSinceLastPushAsync(repoPath, branch),
                 DiffScope.Uncommitted => await GetUncommittedAsync(repoPath),
                 DiffScope.AllFiles => await RunGitAsync(repoPath, "ls-files"),
-                _ => await RunGitAsync(repoPath, "diff --name-only HEAD~1 HEAD")
+                _ => await GetChangedInCommitAsync(repoPath, "HEAD")
             };
-        }
-
-        if (string.IsNullOrWhiteSpace(diffOutput))
-            diffOutput = await RunGitAsync(repoPath, "ls-files");
 
         var changedFiles = diffOutput
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -60,19 +49,27 @@ public class GitService : IGitProvider
         return RepoInfo.Valid(branch, latestCommit, commitMessage, changedFiles);
     }
 
-    private async Task<string> GetSinceLastPushAsync(string repoPath, string branch)
+    private static async Task<string> GetChangedInCommitAsync(string repoPath, string commit)
     {
-        var remote = await RunGitAsync(repoPath, $"rev-parse --verify origin/{branch}");
-        if (string.IsNullOrWhiteSpace(remote))
-            return await RunGitAsync(repoPath, "diff --name-only HEAD~1 HEAD");
-        return await RunGitAsync(repoPath, $"diff --name-only origin/{branch}..HEAD");
+        var parent = await RunGitAsync(repoPath, "rev-parse", "--verify", $"{commit}~1");
+        return string.IsNullOrWhiteSpace(parent)
+            ? await RunGitAsync(repoPath, "ls-tree", "-r", "--name-only", commit)
+            : await RunGitAsync(repoPath, "diff", "--name-only", parent, commit);
     }
 
-    private async Task<string> GetUncommittedAsync(string repoPath)
+    private static async Task<string> GetSinceLastPushAsync(string repoPath, string branch)
     {
-        var staged = await RunGitAsync(repoPath, "diff --name-only --cached");
-        var unstaged = await RunGitAsync(repoPath, "diff --name-only");
-        var untracked = await RunGitAsync(repoPath, "ls-files --others --exclude-standard");
+        var remote = await RunGitAsync(repoPath, "rev-parse", "--verify", $"origin/{branch}");
+        return string.IsNullOrWhiteSpace(remote)
+            ? await GetChangedInCommitAsync(repoPath, "HEAD")
+            : await RunGitAsync(repoPath, "diff", "--name-only", $"origin/{branch}..HEAD");
+    }
+
+    private static async Task<string> GetUncommittedAsync(string repoPath)
+    {
+        var staged = await RunGitAsync(repoPath, "diff", "--name-only", "--cached");
+        var unstaged = await RunGitAsync(repoPath, "diff", "--name-only");
+        var untracked = await RunGitAsync(repoPath, "ls-files", "--others", "--exclude-standard");
         return string.Join("\n", new[] { staged, unstaged, untracked }
             .Where(s => !string.IsNullOrWhiteSpace(s)));
     }
@@ -117,22 +114,27 @@ public class GitService : IGitProvider
         _ => "Unknown"
     };
 
-    private static async Task<string> RunGitAsync(string repoPath, string arguments)
+    private static async Task<string> RunGitAsync(string repoPath, params string[] arguments)
     {
         try
         {
-            var psi = new ProcessStartInfo("git", arguments)
+            // quotepath=off: otherwise non-ASCII file names come back escaped and don't exist on disk.
+            var psi = new ProcessStartInfo("git", ["-c", "core.quotepath=off", .. arguments])
             {
                 WorkingDirectory = repoPath,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
             using var process = Process.Start(psi)!;
-            var output = await process.StandardOutput.ReadToEndAsync();
+            // Both pipes must be drained together: git blocks once an unread stderr buffer fills up.
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            await Task.WhenAll(stdout, stderr);
             await process.WaitForExitAsync();
-            return output.Trim();
+            return process.ExitCode == 0 ? stdout.Result.Trim() : string.Empty;
         }
         catch { return string.Empty; }
     }

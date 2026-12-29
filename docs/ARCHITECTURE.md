@@ -15,7 +15,8 @@ Infrastructure    ─┼──►  Application  ──►  Domain
 - **Reviq.Application** — use-case logic as Commands/Queries (feature folders: `Features/Reviews`, `Features/Webhook`, `Features/Git`, `Features/AI`), validation via FluentValidation, DTOs, mapping.
 - **Reviq.Infrastructure** — port implementations: AI providers, GitHub/GitLab integrations, local repo operations, LocalAI/Hugging Face engine, EF Core + SQLite repository.
 - **Reviq.API** — controllers as a thin layer translating HTTP → Mediator, middleware, DI configuration, static frontend under `wwwroot`.
-- **Reviq.Application.Tests** — xUnit unit tests for the Application layer (parsers, builders — no HTTP/DB involved).
+- **Reviq.Application.Tests** — xUnit unit tests for the Application layer (no HTTP/DB involved).
+- **Reviq.Integration.Tests** — xUnit tests for Infrastructure and API code against real git repositories, in-memory SQLite and stubbed HTTP.
 
 ## Project structure
 
@@ -70,6 +71,7 @@ src/
 
 tests/
   Reviq.Application.Tests/    # xUnit — Application-layer logic only, no HTTP/DB
+  Reviq.Integration.Tests/    # xUnit — providers, git, persistence, middleware
 ```
 
 Config values are read through the strongly-typed **Options pattern** end to end (`GitOptions`, `OllamaOptions`, `CorsOptions`, `SecurityOptions`, ...) rather than raw `IConfiguration["Key:SubKey"]` string indexing — options specific to external integrations live in `Reviq.Infrastructure/Configuration`, options specific to web-hosting concerns (CORS, the optional API key) live in `Reviq.API/Configuration`.
@@ -82,22 +84,22 @@ Config values are read through the strongly-typed **Options pattern** end to end
 - **EF Core + SQLite** — review history persistence, migrations via `dotnet-ef` (installed as a local tool, see `dotnet-tools.json`)
 - **LLamaSharp** (CPU/CUDA12/Vulkan) — local `.gguf` models
 - **Swashbuckle/Swagger** — API documentation (Development only)
-- **xUnit** — Application-layer unit tests
+- **xUnit** — unit and integration tests
 - Frontend: **vanilla JS (ES modules)**, no framework, no build tooling
 
 ## Testing
 
 ```bash
-dotnet test tests/Reviq.Application.Tests
+dotnet test
 ```
 
-Covers the pure Application-layer logic (`AIResponseParser`, `ReviewSummaryBuilder`, `WebhookReviewParser`, `WebhookCommentBuilder`, `PrFileLanguageDetector`) with no HTTP/DB dependencies.
+`Reviq.Application.Tests` covers parsers, builders, validators and handlers. `Reviq.Integration.Tests` covers `GitService`, `GitLabProvider`, the OpenAI-compatible providers, the SQLite repository and error handling; it needs `git` on the PATH.
 
 ## Security
 
 - **CORS** — restricted to origins listed in `Cors:AllowedOrigins` (defaults to `http://localhost:5000`).
 - **Webhook verification** — GitHub payloads are checked against `X-Hub-Signature-256` (HMAC-SHA256, `Git:GitHub:WebhookSecret`); GitLab payloads against `X-Gitlab-Token` (`Git:GitLab:WebhookSecret`). If a secret isn't configured, the corresponding check is skipped (a warning is logged) rather than rejecting everything — set the secret to enforce it.
-- **Optional API key** — set `Security:ApiKey` to require an `X-Api-Key` header on `/api/*` (excluding `/api/webhook/*`, which authenticate via the mechanism above). Empty by default, matching how the AI provider keys behave.
+- **Optional API key** — set `Security:ApiKey` to require an `X-Api-Key` header on `/api/*` (excluding `/api/webhook/*`, which authenticate via the mechanism above). Empty by default. The web UI asks for the key on the first rejected request and keeps it in the browser's `localStorage`.
 - **Health check** — `GET /health` for liveness monitoring.
 
 ## Known limitations & ideas for improvement
@@ -105,7 +107,7 @@ Covers the pure Application-layer logic (`AIResponseParser`, `ReviewSummaryBuild
 What's still genuinely worth adding:
 
 - **API key is all-or-nothing, no user accounts** — fine for a single self-hosted instance behind a reverse proxy, but there's no per-user auth, roles, or session model. A real multi-user deployment would need OAuth/JWT with actual identities.
-- **Test coverage is Application-layer only** — Domain, Infrastructure (EF repository, AI providers, git integrations), and API controllers have no automated tests yet.
+- **Partial test coverage** — API controllers, the GitHub, Claude, Ollama and LocalAI providers, and the Hugging Face client have no automated tests yet.
 - **Frontend has no tests and no TypeScript** — the ES modules are already split with clear boundaries, but it's still untyped JS; migrating to TS (or at least JSDoc + `checkJs`) would catch things like typos in object keys before they reach production.
 - **SQLite, not built for concurrent multi-instance deployments** — fine for a single-process self-hosted setup; scaling out to multiple app instances would need PostgreSQL or similar.
 - **No metrics/tracing beyond the basic `/health` check** — no request metrics, no distributed tracing; would matter for a real production deployment with multiple moving parts.

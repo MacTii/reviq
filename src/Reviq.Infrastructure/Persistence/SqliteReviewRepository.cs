@@ -82,7 +82,10 @@ public sealed class SqliteReviewRepository(ReviqDbContext db) : IReviewRepositor
                 .ToList()))
             .ToList();
 
-        return new ReviewResult(r.ReviewId, r.CreatedAt, r.Label, r.Source, files, summary,
+        // SQLite loses DateTimeKind; without it the JSON has no "Z" and browsers read the time as local.
+        var createdAt = DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc);
+
+        return new ReviewResult(r.ReviewId, createdAt, r.Label, r.Source, files, summary,
             r.RepoPath, r.Branch, r.CommitHash);
     }
 }

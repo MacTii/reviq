@@ -1,24 +1,24 @@
-// ── Providers & Models ────────────────────────────────────────────────────────
-import { API } from './api.js';
+import { apiFetch } from './api.js';
 import { t } from './i18n.js';
-import { showError } from './utils.js';
+import { showError, escapeHtml } from './utils.js';
 import { openLocalAIModal } from './localai.js';
 import { currentProvider, currentModel, setCurrentProvider, setCurrentModel } from './providerState.js';
 
 export async function initProviders() {
     try {
-        const r = await fetch(`${API}/ai/providers`);
+        const r = await apiFetch(`/ai/providers`);
         const d = await r.json();
 
         setCurrentProvider(d.currentProvider ?? 'LocalAI');
         setCurrentModel(d.currentModel ?? '');
 
-        // Sprawdź dostępność wszystkich providerów równolegle
+        await loadModelsForProvider(currentProvider, currentModel);
+
         const statusResults = await Promise.allSettled(
             d.providers.map(p => {
                 if (p.name === 'LocalAI')
                     return Promise.resolve({ name: p.name, available: true, hasConfig: true });
-                return fetch(`${API}/ai/providers/${p.name}/status`)
+                return apiFetch(`/ai/providers/${p.name}/status`)
                     .then(r => r.json())
                     .then(s => ({ name: p.name, available: s.available, hasConfig: p.hasConfig }))
                     .catch(() => ({ name: p.name, available: false, hasConfig: p.hasConfig }));
@@ -34,8 +34,6 @@ export async function initProviders() {
         renderProviderMenu(providersWithStatus);
         updateProviderBtn();
 
-        // Załaduj modele i sprawdź czy otworzyć modal
-        await loadModelsForProvider(currentProvider, currentModel);
         _checkLocalAIModal();
 
     } catch {
@@ -46,7 +44,6 @@ export async function initProviders() {
 
 function _checkLocalAIModal() {
     if (currentProvider !== 'LocalAI') return;
-    // Sprawdź czy modelSelect ma jakieś realne opcje
     const sel = document.getElementById('modelSelect') || document.getElementById('snippetModel');
     const hasModels = sel && sel.options.length > 0 && sel.options[0].value !== '';
     if (!hasModels) setTimeout(() => openLocalAIModal(), 300);
@@ -103,7 +100,7 @@ async function selectProvider(name, available) {
     closeProviderMenu();
 
     try {
-        const r = await fetch(`${API}/ai/provider`, {
+        const r = await apiFetch(`/ai/provider`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ provider: name })
@@ -121,7 +118,7 @@ async function selectProvider(name, available) {
 
     } catch (e) {
         console.error('selectProvider failed:', e);
-        showError(t('error.providerSwitch') ?? 'Failed to switch provider.');
+        showError(t('error.providerSwitch'));
     }
 }
 
@@ -139,9 +136,13 @@ export async function loadModelsForProvider(providerName, activeModel = '') {
     });
 
     try {
-        const r = await fetch(`${API}/ai/models?provider=${encodeURIComponent(providerName)}`);
+        const r = await apiFetch(`/ai/models?provider=${encodeURIComponent(providerName)}`);
         const d = await r.json();
         const models = d.models ?? [];
+
+        // A custom model given as a path lives outside the models folder, so the API does not list it.
+        if (providerName === 'LocalAI' && /[\\/]/.test(activeModel) && !models.includes(activeModel))
+            models.unshift(activeModel);
 
         const modelToSelect = activeModel && models.includes(activeModel)
             ? activeModel
@@ -149,7 +150,7 @@ export async function loadModelsForProvider(providerName, activeModel = '') {
 
         const opts = models.length
             ? models.map(m =>
-                `<option value="${m}" ${m === modelToSelect ? 'selected' : ''}>${m}</option>`
+                `<option value="${escapeHtml(m)}" ${m === modelToSelect ? 'selected' : ''}>${escapeHtml(m)}</option>`
             ).join('')
             : `<option value="">${t('model.none')}</option>`;
 
@@ -170,7 +171,7 @@ export async function loadModelsForProvider(providerName, activeModel = '') {
 
 export async function pollProviderStatus() {
     try {
-        const r = await fetch(`${API}/ai/providers/${currentProvider}/status`);
+        const r = await apiFetch(`/ai/providers/${currentProvider}/status`);
         if (!r.ok) return;
         const d = await r.json();
         const dot = document.getElementById('ollamaDot');

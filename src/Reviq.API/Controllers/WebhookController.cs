@@ -53,10 +53,6 @@ public sealed class WebhookController(
         return Ok(new WebhookReceivedResponse(true));
     }
 
-    // Verifies the GitHub HMAC-SHA256 payload signature (X-Hub-Signature-256) against the
-    // configured Git:GitHub:WebhookSecret. If no secret is configured, verification is skipped
-    // (matches how other optional secrets behave in this app) but a warning is logged so the
-    // gap is visible in logs rather than silently permissive.
     private bool VerifyGitHubSignature(string body)
     {
         var secret = _git.GitHub.WebhookSecret;
@@ -77,8 +73,6 @@ public sealed class WebhookController(
             Encoding.UTF8.GetBytes(computedHex), Encoding.UTF8.GetBytes(expectedHex));
     }
 
-    // GitLab webhooks authenticate with a plain shared secret token (X-Gitlab-Token), not an
-    // HMAC signature. Same "skip if unconfigured, but log" behavior as the GitHub check above.
     private bool VerifyGitLabToken()
     {
         var secret = _git.GitLab.WebhookSecret;

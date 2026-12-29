@@ -16,7 +16,6 @@ public sealed class GetProviderStatusQueryHandler(
         if (!Enum.TryParse<ProviderName>(query.ProviderName, ignoreCase: true, out var providerName))
             return null;
 
-        // LocalAI — zawsze dostępny (lokalny provider), modele opcjonalne
         if (providerName == ProviderName.LocalAI)
         {
             var installed = await localAIService.GetInstalledModelsAsync();
@@ -24,20 +23,17 @@ public sealed class GetProviderStatusQueryHandler(
             return new ProviderStatusDto(query.ProviderName, Available: true, models);
         }
 
-        // Jeśli provider wymaga konfiguracji (np. API key) a nie jest skonfigurowany,
-        // traktujemy go jako niedostępny zamiast wykonywać zewnętrzne żądanie
         var configured = providerFactory.GetConfiguredProviders().FirstOrDefault(p => p.Name == providerName);
         if (configured != null && !configured.HasConfig)
             return new ProviderStatusDto(query.ProviderName, Available: false, Array.Empty<string>());
 
         var provider = providerFactory.GetProvider(providerName);
 
-        // Krótki timeout dla sprawdzania dostępności - nie blokuj UI
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(AvailabilityCheckTimeout);
 
         bool available;
-        try { available = await provider.IsAvailableAsync(); }
+        try { available = await provider.IsAvailableAsync(cts.Token); }
         catch { available = false; }
 
         var modelList = available ? await provider.GetAvailableModelsAsync() : new List<string>();

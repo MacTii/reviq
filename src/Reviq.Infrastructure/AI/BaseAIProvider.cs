@@ -9,9 +9,9 @@ public abstract class BaseAIProvider : IAIProvider
     public abstract ProviderName Name { get; }
     public string CurrentModel { get; protected set; } = "";
 
-    internal virtual void SetModel(string model) => CurrentModel = model;
+    internal void SetModel(string model) => CurrentModel = model;
 
-    public abstract Task<bool> IsAvailableAsync();
+    public abstract Task<bool> IsAvailableAsync(CancellationToken ct = default);
     public abstract Task<List<string>> GetAvailableModelsAsync();
     public abstract Task<string> ReviewCodeAsync(string code, string language, string filePath, IList<string>? categories = null);
 

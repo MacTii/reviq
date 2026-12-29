@@ -9,7 +9,7 @@ namespace Reviq.API.Controllers;
 [Route("api/localai")]
 public sealed class LocalAIController(ILocalAIService localAiService) : ControllerBase
 {
-    [HttpGet("Models")]
+    [HttpGet("models")]
     public async Task<IActionResult> GetModels()
         => Ok(await localAiService.GetInstalledModelsAsync());
 

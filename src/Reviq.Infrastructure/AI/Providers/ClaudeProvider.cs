@@ -25,9 +25,9 @@ public sealed class ClaudeProvider : BaseAIProvider
         _httpClient.DefaultRequestHeaders.Add("anthropic-version", config.AnthropicVersion);
     }
 
-    public override async Task<bool> IsAvailableAsync()
+    public override async Task<bool> IsAvailableAsync(CancellationToken ct = default)
     {
-        try { var r = await _httpClient.GetAsync("/v1/models"); return r.IsSuccessStatusCode; }
+        try { var r = await _httpClient.GetAsync("/v1/models", ct); return r.IsSuccessStatusCode; }
         catch { return false; }
     }
 

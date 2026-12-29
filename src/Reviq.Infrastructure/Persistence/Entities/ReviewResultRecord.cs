@@ -1,7 +1,6 @@
 namespace Reviq.Infrastructure.Persistence.Entities;
 
-// EF Core persistence model for ReviewResult — kept separate from the Domain entity so
-// Domain stays free of ORM concerns. SqliteReviewRepository maps between the two.
+// Separate from the Domain entity so that Domain stays free of ORM concerns.
 public sealed class ReviewResultRecord
 {
     public string ReviewId { get; set; } = "";

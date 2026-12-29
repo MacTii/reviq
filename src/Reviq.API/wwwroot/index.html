@@ -34,23 +34,19 @@
             </div>
         </header>
 
-        <!-- Nav tabs -->
         <nav class="nav-tabs">
             <button class="nav-tab active" onclick="showPage('analyze')" id="navAnalyze" data-i18n="nav.analyze">⚡ Analiza</button>
             <button class="nav-tab" onclick="showPage('history')" id="navHistory" data-i18n="nav.history">🕓 Historia</button>
         </nav>
 
-        <!-- PAGE: Analiza -->
         <div id="pageAnalyze">
             <div class="main">
-                <!-- Left: Form -->
                 <div>
                     <div class="tabs">
                         <div class="tab active" id="tabSnippet" onclick="switchTab('snippet')" data-i18n="tab.code">✏️ Kod</div>
                         <div class="tab" id="tabRepo" onclick="switchTab('repo')" data-i18n="tab.repo">📁 Repozytorium</div>
                     </div>
 
-                    <!-- SNIPPET TAB -->
                     <div class="tab-content active" id="contentSnippet">
                         <div class="panel">
                             <div class="panel-header"><div class="dot"></div><span data-i18n="panel.pasteCode">Wklej kod lub dodaj pliki</span></div>
@@ -106,7 +102,6 @@
                         </div>
                     </div>
 
-                    <!-- REPO TAB -->
                     <div class="tab-content" id="contentRepo">
                         <div class="panel">
                             <div class="panel-header"><div class="dot"></div><span data-i18n="panel.repoConfig">Konfiguracja Review</span></div>
@@ -156,7 +151,6 @@
 
                 </div>
 
-                <!-- Right: Results -->
                 <div>
                     <div class="export-bar" id="exportBar">
                         <span class="export-label" data-i18n="export.label">Eksportuj raport:</span>
@@ -176,7 +170,6 @@
             </div>
         </div>
 
-        <!-- PAGE: Historia -->
         <div id="pageHistory" style="display:none">
             <div class="history-page">
                 <div class="history-header">
@@ -188,10 +181,8 @@
         </div>
     </div>
 
-    <!-- Moduły ES — kolejność ładowania wynika z grafu importów, nie z kolejności tagów -->
     <script type="module" src="/js/app.js"></script>
 
-    <!-- Modal: podgląd pliku -->
     <div id="previewModal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closePreviewModal()">
         <div class="modal">
             <div class="modal-header">
@@ -204,7 +195,6 @@
             <pre class="modal-code" id="previewModalCode"></pre>
         </div>
     </div>
-    <!-- Modal: Local AI — zarządzanie modelami -->
     <div id="localAIModal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closeLocalAIModal()">
         <div class="modal local-ai-modal">
             <div class="modal-header">
@@ -215,7 +205,6 @@
             </div>
             <div class="local-ai-body">
 
-                <!-- Zainstalowane -->
                 <div>
                     <div class="local-ai-section-title" data-i18n="localai.installed">ZAINSTALOWANE MODELE</div>
                     <div id="localAIInstalled">
@@ -223,7 +212,6 @@
                     </div>
                 </div>
 
-                <!-- Szukaj na HuggingFace -->
                 <div>
                     <div class="local-ai-section-title" data-i18n="localai.hfSearch">🤗 SZUKAJ NA HUGGINGFACE</div>
                     <div class="local-ai-search-row">
@@ -233,7 +221,6 @@
                         <button class="btn-sm btn-accent" onclick="searchHuggingFace()" data-i18n="localai.hfSearchBtn">🔍 Szukaj</button>
                     </div>
                     <div id="hfSearchResults" class="hf-search-results"></div>
-                    <!-- Panel plików wybranego repo -->
                     <div id="hfRepoFiles" class="hf-repo-files" style="display:none">
                         <div class="hf-repo-files-header">
                             <span id="hfRepoName" class="hf-repo-name"></span>
@@ -243,7 +230,6 @@
                     </div>
                 </div>
 
-                <!-- Polecane do pobrania -->
                 <div>
                     <div class="local-ai-section-title" data-i18n="localai.recommended">POLECANE MODELE</div>
                     <div id="localAIRecommended" class="local-ai-recommended">
@@ -251,7 +237,6 @@
                     </div>
                 </div>
 
-                <!-- Własna ścieżka -->
                 <div>
                     <div class="local-ai-section-title" data-i18n="localai.customModel">WŁASNY MODEL (.gguf)</div>
                     <div id="localAIModelsDir" class="local-ai-models-dir">📁 Folder modeli: ładowanie...</div>

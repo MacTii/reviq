@@ -1,11 +1,10 @@
-// ── i18n ──────────────────────────────────────────────────────────────────────
 import { currentProvider } from './providerState.js';
 import { _lastLoaderMsg, _renderLoader } from './results.js';
 import { _lastRepoInfo, renderRepoInfo } from './review.js';
 import { loadHistory } from './history.js';
 
 export let _locale = {};
-let _localeFallback = {};  // zawsze pl jako fallback
+let _localeFallback = {};
 export let _lang = localStorage.getItem('lang') || 'pl';
 
 export async function loadLocale(lang) {
@@ -33,6 +32,10 @@ export function t(key, vars = {}) {
     return str;
 }
 
+export function filesWord(count) {
+    return t(`files.${new Intl.PluralRules(_lang).select(count)}`);
+}
+
 export function applyTranslations() {
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
@@ -42,14 +45,12 @@ export function applyTranslations() {
     });
     document.documentElement.lang = _lang;
 
-    // Odśwież lineCount
     const lineCountEl = document.getElementById('lineCount');
     if (lineCountEl) {
         const n = parseInt(lineCountEl.textContent) || 0;
         lineCountEl.textContent = t('lines', { n });
     }
 
-    // Odśwież providerBtnText tylko jeśli jest w stanie "Sprawdzanie"
     const btnText = document.getElementById('providerBtnText');
     if (btnText) {
         const cur = btnText.textContent.trim();
@@ -57,22 +58,19 @@ export function applyTranslations() {
             btnText.textContent = t('provider.checking');
     }
 
-    // Wyczyść error boxy — przy zmianie języka stary komunikat byłby w złym języku
+    // The message on screen is already translated, so after a switch it would stay in the old language.
     ['errorBox', 'snippetErrorBox'].forEach(id => {
         const b = document.getElementById(id);
         if (b) { b.textContent = ''; b.classList.remove('active'); }
     });
 
-    // Odśwież loader jeśli jest aktywny
     if (_lastLoaderMsg !== null && document.querySelector('#resultsArea .loader.active'))
         _renderLoader(t('btn.analyzing'));
 
-    // Odśwież repo info jeśli jest widoczny
     const preview = document.getElementById('repoPreview');
     if (_lastRepoInfo && preview && preview.style.display === 'block')
         renderRepoInfo(_lastRepoInfo.d, _lastRepoInfo.diffScope);
 
-    // Odśwież puste selecty modeli (gdy brak modeli)
     ['snippetModel', 'modelSelect'].forEach(id => {
         const sel = document.getElementById(id);
         if (sel && sel.options.length === 1 && sel.options[0].value === '') {
@@ -81,12 +79,10 @@ export function applyTranslations() {
         }
     });
 
-    // Odśwież przyciski z data-i18n-key w dynamicznie generowanym HTML
     document.querySelectorAll('.i18n-btn[data-i18n-key]').forEach(el => {
         el.textContent = t(el.dataset.i18nKey);
     });
 
-    // Odśwież wyniki HF search — podmień teksty bezpośrednio bez re-fetcha
     document.querySelectorAll('#hfSearchResults .hf-downloads').forEach(el => {
         const downloads = el.dataset.downloads || '0';
         const likes = el.dataset.likes || '0';
@@ -96,7 +92,6 @@ export function applyTranslations() {
         el.textContent = t('localai.hfFiles');
     });
 
-    // Odśwież historię jeśli jest widoczna
     const historyPage = document.getElementById('pageHistory');
     if (historyPage && historyPage.style.display !== 'none')
         loadHistory();
@@ -109,9 +104,3 @@ export function setLang(lang) {
 }
 
 window.setLang = setLang;
-
-// Ustaw aktywny przycisk języka przy starcie
-document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.lang-btn').forEach(b =>
-        b.classList.toggle('active', b.dataset.lang === _lang));
-});

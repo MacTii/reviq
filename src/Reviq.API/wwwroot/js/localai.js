@@ -1,11 +1,9 @@
-// ── Local AI ─────────────────────────────────────────────────────────────────
-import { API } from './api.js';
+import { apiFetch } from './api.js';
 import { t } from './i18n.js';
-import { escapeHtml, formatBytes } from './utils.js';
-import { renderProviderMenu, updateProviderBtn, loadModelsForProvider, initProviders } from './providers.js';
-import { currentProvider, currentModel, setCurrentProvider, setCurrentModel } from './providerState.js';
+import { escapeHtml, jsArg, formatBytes } from './utils.js';
+import { loadModelsForProvider, initProviders } from './providers.js';
+import { currentProvider, currentModel, setCurrentModel } from './providerState.js';
 
-// ── HuggingFace Search ────────────────────────────────────────────────────────
 async function searchHuggingFace() {
     const q = document.getElementById('hfSearchInput').value.trim() || 'coder gguf';
     const results = document.getElementById('hfSearchResults');
@@ -15,7 +13,7 @@ async function searchHuggingFace() {
     repoPanel.style.display = 'none';
 
     try {
-        const r = await fetch(`${API}/localai/hf/search?q=${encodeURIComponent(q)}&limit=20`);
+        const r = await apiFetch(`/localai/hf/search?q=${encodeURIComponent(q)}&limit=20`);
         const data = await r.json();
 
         if (!data.length) {
@@ -24,7 +22,7 @@ async function searchHuggingFace() {
         }
 
         results.innerHTML = data.map(m => `
-            <div class="hf-result-row" onclick="loadHfRepoFiles('${escapeHtml(m.id)}')">
+            <div class="hf-result-row" onclick="loadHfRepoFiles(${jsArg(m.id)})">
                 <div class="hf-result-info">
                     <div class="hf-result-id">${escapeHtml(m.id)}</div>
                     <div class="hf-downloads" data-downloads="${m.downloads || 0}" data-likes="${m.likes || 0}">⬇ ${(m.downloads || 0).toLocaleString()} ${t('localai.hfDownloads')} · ❤ ${m.likes || 0}</div>
@@ -46,7 +44,7 @@ async function loadHfRepoFiles(repo) {
     filesEl.innerHTML = `<div style="color:var(--text3);font-size:12px">${t('localai.hfLoadingFiles')}</div>`;
 
     try {
-        const r = await fetch(`${API}/localai/hf/files?repo=${encodeURIComponent(repo)}`);
+        const r = await apiFetch(`/localai/hf/files?repo=${encodeURIComponent(repo)}`);
         const data = await r.json();
 
         if (!data.files.length) {
@@ -55,7 +53,7 @@ async function loadHfRepoFiles(repo) {
         }
 
         filesEl.innerHTML = data.files.map(f => {
-            // baseName — tylko nazwa pliku bez subfoldera (zapisywany i trackowany po tej nazwie)
+            // The backend stores and tracks downloads by bare file name, without the repo subfolder.
             const baseName = f.fileName.includes('/') ? f.fileName.split('/').pop() : f.fileName;
             const id = baseName.replace(/\./g, '-');
             const isDownloading = !!_localAIDownloadPollers[baseName];
@@ -69,10 +67,10 @@ async function loadHfRepoFiles(repo) {
                     </div>
                     <div class="hf-btn-area">
                     ${f.isInstalled
-                    ? `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.use" onclick="useLocalAIModel('${escapeHtml(baseName)}')">${t('localai.use')}</button>`
+                    ? `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.use" onclick="useLocalAIModel(${jsArg(baseName)})">${t('localai.use')}</button>`
                     : isDownloading
-                        ? `<button class="btn-sm btn-danger-outline i18n-btn" data-i18n-key="localai.cancel" onclick="cancelLocalAIDownload('${escapeHtml(baseName)}','${escapeHtml(repo)}','hf')">${t('localai.cancel')}</button>`
-                        : `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.download" onclick="startLocalAIDownload('${escapeHtml(repo)}','${escapeHtml(f.fileName)}','hf')">${t('localai.download')}</button>`
+                        ? `<button class="btn-sm btn-danger-outline i18n-btn" data-i18n-key="localai.cancel" onclick="cancelLocalAIDownload(${jsArg(baseName)},${jsArg(repo)},'hf')">${t('localai.cancel')}</button>`
+                        : `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.download" onclick="startLocalAIDownload(${jsArg(repo)},${jsArg(f.fileName)},'hf')">${t('localai.download')}</button>`
                 }
                     </div>
                 </div>
@@ -82,13 +80,6 @@ async function loadHfRepoFiles(repo) {
                 </div>
             </div>`;
         }).join('');
-
-        // Wznów pollery dla aktywnych pobierań
-        data.files.forEach(f => {
-            const baseName = f.fileName.includes('/') ? f.fileName.split('/').pop() : f.fileName;
-            if (_localAIDownloadPollers[baseName])
-                startDownloadPoller(baseName, 'hf', repo);
-        });
     } catch {
         filesEl.innerHTML = `<div style="color:var(--red);font-size:12px">${t('localai.hfFilesError')}</div>`;
     }
@@ -107,7 +98,6 @@ export function openLocalAIModal() {
 
 function closeLocalAIModal() {
     document.getElementById('localAIModal').style.display = 'none';
-    // Zatrzymaj pollery
     Object.values(_localAIDownloadPollers).forEach(clearInterval);
     _localAIDownloadPollers = {};
 }
@@ -119,7 +109,7 @@ async function refreshLocalAIModal() {
 async function loadInstalledModels() {
     const container = document.getElementById('localAIInstalled');
     try {
-        const r = await fetch(`${API}/localai/models`);
+        const r = await apiFetch(`/localai/models`);
         const data = await r.json();
 
         const dirEl = document.getElementById('localAIModelsDir');
@@ -140,9 +130,9 @@ async function loadInstalledModels() {
                 </div>
                 ${isActive
                     ? `<span class="local-model-active-tag">${t('localai.active')}</span>`
-                    : `<button class="btn-sm btn-accent" onclick="useLocalAIModel('${escapeHtml(m.fileName)}')">${t('localai.use')}</button>`
+                    : `<button class="btn-sm btn-accent" onclick="useLocalAIModel(${jsArg(m.fileName)})">${t('localai.use')}</button>`
                 }
-                <button class="btn-sm btn-danger-outline" onclick="deleteLocalAIModel('${escapeHtml(m.fileName)}')">🗑</button>
+                <button class="btn-sm btn-danger-outline" onclick="deleteLocalAIModel(${jsArg(m.fileName)})">🗑</button>
             </div>`;
         }).join('');
     } catch {
@@ -153,7 +143,7 @@ async function loadInstalledModels() {
 async function loadRecommendedModels() {
     const container = document.getElementById('localAIRecommended');
     try {
-        const r = await fetch(`${API}/localai/recommended`);
+        const r = await apiFetch(`/localai/recommended`);
         const data = await r.json();
 
         container.innerHTML = data.map(m => `
@@ -167,14 +157,13 @@ async function loadRecommendedModels() {
                     </div>
                 </div>
                 ${m.isInstalled
-                ? `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.use" onclick="useLocalAIModel('${m.fileName}')">${t('localai.use')}</button>`
+                ? `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.use" onclick="useLocalAIModel(${jsArg(m.fileName)})">${t('localai.use')}</button>`
                 : m.isDownloading
-                    ? `<button class="btn-sm btn-danger-outline i18n-btn" data-i18n-key="localai.cancel" onclick="cancelLocalAIDownload('${m.fileName}','${m.repo}','recommended')">${t('localai.cancel')}</button>`
-                    : `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.download" onclick="startLocalAIDownload('${m.repo}','${m.fileName}')">${t('localai.download')}</button>`
+                    ? `<button class="btn-sm btn-danger-outline i18n-btn" data-i18n-key="localai.cancel" onclick="cancelLocalAIDownload(${jsArg(m.fileName)},${jsArg(m.repo)},'recommended')">${t('localai.cancel')}</button>`
+                    : `<button class="btn-sm btn-accent i18n-btn" data-i18n-key="localai.download" onclick="startLocalAIDownload(${jsArg(m.repo)},${jsArg(m.fileName)})">${t('localai.download')}</button>`
             }
             </div>`).join('');
 
-        // Wznów pollery dla aktywnych pobierań
         data.filter(m => m.isDownloading).forEach(m => startDownloadPoller(m.fileName));
 
     } catch {
@@ -182,58 +171,34 @@ async function loadRecommendedModels() {
     }
 }
 
-async function useLocalAIModel(fileName) {
-    await fetch(`${API}/ai/provider`, {
+async function useLocalAIModel(model) {
+    await apiFetch(`/ai/provider`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'LocalAI', model: fileName })
+        body: JSON.stringify({ provider: 'LocalAI', model })
     });
-    setCurrentProvider('LocalAI');
-    setCurrentModel(fileName);
     closeLocalAIModal();
-
-    // Zaktualizuj select bezpośrednio — bez dodatkowego request do API
-    ['snippetModel', 'modelSelect'].forEach(id => {
-        const sel = document.getElementById(id);
-        if (!sel) return;
-        // Dodaj opcję jeśli nie istnieje
-        if (!Array.from(sel.options).find(o => o.value === fileName)) {
-            sel.innerHTML = `<option value="${fileName}" selected>${fileName}</option>`;
-        } else {
-            sel.value = fileName;
-        }
-    });
-
-    // Odśwież badge i przycisk providera
-    ['snippetModelBadge', 'repoModelBadge'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = 'LOCAL';
-    });
-    const r = await fetch(`${API}/ai/providers`);
-    const d = await r.json();
-    renderProviderMenu(d.providers);
-    updateProviderBtn();
+    await initProviders();
 }
 
 async function startLocalAIDownload(repo, fileName, source = 'recommended') {
     try {
-        await fetch(`${API}/localai/download`, {
+        await apiFetch(`/localai/download`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ repo, fileName })
         });
 
-        // Zarejestruj poller
         const baseName = fileName.includes('/') ? fileName.split('/').pop() : fileName;
         startDownloadPoller(baseName, source, repo);
 
         if (source === 'hf') {
-            // Podmień przycisk inline — bez pełnego przeładowania (które robi HEAD requesty)
+            // Reloading the list would make the backend send a HEAD request per file, so only the button is swapped.
             const id = baseName.replace(/\./g, '-');
             const row = document.getElementById(`hf-row-${id}`);
             if (row) {
                 row.querySelector('.hf-btn-area').innerHTML =
-                    `<button class="btn-sm btn-danger-outline" onclick="cancelLocalAIDownload('${baseName}','${escapeHtml(repo)}','hf')">${t('localai.cancel')}</button>`;
+                    `<button class="btn-sm btn-danger-outline" onclick="cancelLocalAIDownload(${jsArg(baseName)},${jsArg(repo)},'hf')">${t('localai.cancel')}</button>`;
                 const progEl = document.getElementById(`hf-prog-${id}`);
                 if (progEl) progEl.style.display = 'block';
             }
@@ -244,7 +209,6 @@ async function startLocalAIDownload(repo, fileName, source = 'recommended') {
 }
 
 async function cancelLocalAIDownload(fileName, repo = null, source = 'recommended') {
-    // Wyczyść UI natychmiast
     const id = fileName.replace(/\./g, '-');
     const progEl = document.getElementById(`hf-prog-${id}`) || document.getElementById(`prog-${id}`);
     if (progEl) progEl.style.display = 'none';
@@ -253,7 +217,7 @@ async function cancelLocalAIDownload(fileName, repo = null, source = 'recommende
     if (btnArea) btnArea.innerHTML = `<span style="font-size:10px;color:var(--text3)">${t('localai.cancelled')}</span>`;
 
     stopDownloadPoller(fileName);
-    await fetch(`${API}/localai/download/${encodeURIComponent(fileName)}/cancel`, { method: 'POST' });
+    await apiFetch(`/localai/download/${encodeURIComponent(fileName)}/cancel`, { method: 'POST' });
 
     await new Promise(r => setTimeout(r, 600));
 
@@ -263,9 +227,8 @@ async function cancelLocalAIDownload(fileName, repo = null, source = 'recommende
 
 async function deleteLocalAIModel(fileName) {
     if (!confirm(`${t('localai.delete')} ${fileName}?`)) return;
-    await fetch(`${API}/localai/models/${encodeURIComponent(fileName)}`, { method: 'DELETE' });
+    await apiFetch(`/localai/models/${encodeURIComponent(fileName)}`, { method: 'DELETE' });
 
-    // Jeśli usunięto aktywny model — wyczyść select
     if (currentProvider === 'LocalAI' && currentModel === fileName) {
         setCurrentModel('');
         ['snippetModel', 'modelSelect'].forEach(id => {
@@ -274,22 +237,12 @@ async function deleteLocalAIModel(fileName) {
         });
     }
     await refreshLocalAIModal();
-    // Odśwież pełną listę modeli
     await loadModelsForProvider('LocalAI', currentModel);
 }
 
-function setLocalAICustomModel() {
+async function setLocalAICustomModel() {
     const path = document.getElementById('localAICustomPath').value.trim();
-    if (!path) return;
-    // Ustaw LocalAI jako aktywny provider z tym modelem
-    fetch(`${API}/ai/provider`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'LocalAI', model: path })
-    }).then(() => {
-        closeLocalAIModal();
-        initProviders();
-    });
+    if (path) await useLocalAIModel(path);
 }
 
 function startDownloadPoller(fileName, source = 'recommended', repo = null) {
@@ -306,11 +259,10 @@ function stopDownloadPoller(fileName) {
 
 async function pollDownloadStatus(fileName, source = 'recommended', repo = null) {
     try {
-        const r = await fetch(`${API}/localai/download/${encodeURIComponent(fileName)}/status`);
+        const r = await apiFetch(`/localai/download/${encodeURIComponent(fileName)}/status`);
         const data = await r.json();
         const id = fileName.replace(/\./g, '-');
 
-        // Progress w sekcji Polecane
         const progEl = document.getElementById(`prog-${id}`);
         if (progEl) {
             progEl.style.display = 'block';
@@ -319,7 +271,6 @@ async function pollDownloadStatus(fileName, source = 'recommended', repo = null)
                 t('localai.progress', { done: formatBytes(data.downloadedBytes), total: formatBytes(data.totalBytes) });
         }
 
-        // Progress w panelu HF files
         const hfProgEl = document.getElementById(`hf-prog-${id}`);
         if (hfProgEl) {
             hfProgEl.style.display = 'block';
@@ -331,10 +282,8 @@ async function pollDownloadStatus(fileName, source = 'recommended', repo = null)
         if (!data.isRunning) {
             stopDownloadPoller(fileName);
             if (data.error) {
-                // Cancelled lub błąd — wyczyść progress bar natychmiast
-                const id2 = fileName.replace(/\./g, '-');
-                const pEl = document.getElementById(`hf-prog-${id2}`) || document.getElementById(`prog-${id2}`);
-                if (pEl) pEl.style.display = 'none';
+                const visibleProgress = hfProgEl || progEl;
+                if (visibleProgress) visibleProgress.style.display = 'none';
             }
             if (source === 'hf' && repo) await loadHfRepoFiles(repo);
             else await refreshLocalAIModal();

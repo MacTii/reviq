@@ -9,6 +9,5 @@ public interface IAIProviderFactory
     IAIProvider GetProvider(ProviderName name);
     void SetCurrent(ProviderName name);
     void SetModel(string model);
-    IEnumerable<ProviderName> GetAvailableProviders();
     IEnumerable<ProviderInfo> GetConfiguredProviders();
 }

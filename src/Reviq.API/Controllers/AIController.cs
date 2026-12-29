@@ -25,7 +25,7 @@ public sealed class AIController(
                 p.Name.ToString(), p.Name.ToString(), p.Type.ToString().ToLowerInvariant(), p.HasConfig))
             .ToList();
 
-        return Ok(new ProvidersResponse(providers, current.Name.ToString()));
+        return Ok(new ProvidersResponse(providers, current.Name.ToString(), current.CurrentModel));
     }
 
     [HttpGet("providers/{name}/status")]

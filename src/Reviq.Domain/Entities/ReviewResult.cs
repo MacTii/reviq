@@ -32,8 +32,7 @@ public sealed class ReviewResult
         CommitHash = commitHash;
     }
 
-    // Rehydrates an existing review (e.g. loaded from storage) with its original identity,
-    // as opposed to the primary constructor above which always mints a new one.
+    // For reviews loaded from storage: keeps the original id and date instead of generating new ones.
     public ReviewResult(
         string reviewId,
         DateTime createdAt,
